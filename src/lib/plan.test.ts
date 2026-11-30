@@ -67,7 +67,7 @@ describe('plan integrity', () => {
       )
     expect(spec('pull')).toEqual([
       'Deadlift 1x5@120',
-      'Pull Up 1xmax',
+      'T-Bar Row 1x10',
       'Seated Cable Row 1x10@50',
       'Face Pull 2x15 + Cable Curl 2x15@25',
       'Hanging Leg Raise 2x12',
@@ -178,7 +178,7 @@ describe('exercise names', () => {
   })
 
   it('finds the first plan occurrence, also via the alias', () => {
-    expect(findPlanExercise('Pull Up')).toMatchObject({ reps: 'max', unit: 'bodyweight' })
+    expect(findPlanExercise('Pull Up')).toMatchObject({ reps: 3, unit: 'bodyweight' })
     expect(findPlanExercise('Machine Chest Press')).toMatchObject({ sets: 1, reps: 12, startKg: 40 })
     expect(findPlanExercise('Pull Up / Lat Pulldown')?.name).toBe('Lat Pulldown')
     expect(findPlanExercise('Weighted Chin Up')).toBeUndefined()
@@ -187,7 +187,7 @@ describe('exercise names', () => {
   it('lists unique names in plan order', () => {
     const names = planExerciseNames()
     expect(new Set(names).size).toBe(names.length)
-    expect(names.slice(0, 3)).toEqual(['Deadlift', 'Pull Up', 'Seated Cable Row'])
-    expect(names).toHaveLength(22)
+    expect(names.slice(0, 3)).toEqual(['Deadlift', 'T-Bar Row', 'Seated Cable Row'])
+    expect(names).toHaveLength(23)
   })
 })

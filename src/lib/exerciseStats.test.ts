@@ -277,7 +277,14 @@ describe('nextTarget', () => {
   })
 
   it("'first': bodyweight and seconds exercises start unloaded; 'max' has no rep target", () => {
-    expect(target('Pull Up', [])).toMatchObject({ hint: 'first', unit: 'bodyweight', weightKg: 0, reps: undefined })
+    // Not from the plan: no plan exercise currently uses 'max', but the type allows it.
+    const maxPullUp = { name: 'Pull Up', sets: 1, reps: 'max', unit: 'bodyweight', region: 'back' } as const
+    expect(nextTarget(maxPullUp, exerciseSummary([], 'Pull Up'))).toMatchObject({
+      hint: 'first',
+      unit: 'bodyweight',
+      weightKg: 0,
+      reps: undefined,
+    })
     expect(target('Plank', [])).toMatchObject({ hint: 'first', unit: 'seconds', weightKg: 0, reps: 45 })
   })
 
@@ -339,12 +346,12 @@ describe('sessionProgress', () => {
       entry('Face Pull', [{ weightKg: 20, reps: 15, kind: 'working' }], { sessionId: 'S1' }),
       // Ad-hoc and other-session entries never count.
       entry('Seated Cable Row', [{ weightKg: 50, reps: 10 }]),
-      entry('Pull Up', [{ weightKg: 0, reps: 8 }], { sessionId: 'S0' }),
+      entry('T-Bar Row', [{ weightKg: 40, reps: 10 }], { sessionId: 'S0' }),
     ]
     const p = sessionProgress(pull, log, 'S1')
     expect(p.exercises.map((e) => e.exerciseName)).toEqual([
       'Deadlift',
-      'Pull Up',
+      'T-Bar Row',
       'Seated Cable Row',
       'Face Pull',
       'Cable Curl',

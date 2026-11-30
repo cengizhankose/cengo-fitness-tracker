@@ -115,10 +115,11 @@
         {
           "kind": "single",
           "exercise": {
-            "name": "Pull Up",
+            "name": "T-Bar Row",
             "sets": 1,
-            "reps": "max",
-            "unit": "bodyweight",
+            "reps": 10,
+            "unit": "kg",
+            "stepKg": 2.5,
             "region": "back"
           }
         },
