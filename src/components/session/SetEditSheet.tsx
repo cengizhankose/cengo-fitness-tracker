@@ -8,6 +8,8 @@ import type { ExerciseUnit } from '@/types/plan'
 import type { StrengthSet } from '@/types/userData'
 
 export interface SetEditSheetProps {
+  /** Whose set it is: the title names it, since the editor may stand on another exercise. */
+  exerciseName: string
   /** 1-based number shown in the title. */
   number: number
   set: StrengthSet
@@ -19,7 +21,7 @@ export interface SetEditSheetProps {
 }
 
 /** Correct or remove one logged set. Mount it only while editing; the draft starts from `set`. */
-export function SetEditSheet({ number, set, unit, stepKg, onSave, onDelete, onClose }: SetEditSheetProps) {
+export function SetEditSheet({ exerciseName, number, set, unit, stepKg, onSave, onDelete, onClose }: SetEditSheetProps) {
   const [draft, setDraft] = useState<SetDraft>({ weightKg: set.weightKg, reps: set.reps, rpe: set.rpe })
   const [warmup, setWarmup] = useState(set.kind === 'warmup')
   const next = toStrengthSet(unit, draft, warmup ? 'warmup' : 'working')
@@ -28,7 +30,7 @@ export function SetEditSheet({ number, set, unit, stepKg, onSave, onDelete, onCl
     <Sheet
       open
       onClose={onClose}
-      title={`${number}. seti düzenle`}
+      title={`${exerciseName} · Set ${number}`}
       footer={
         <div className="grid grid-cols-2 gap-2">
           <Button variant="danger" size="lg" icon={Trash2} onClick={onDelete}>

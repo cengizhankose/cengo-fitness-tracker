@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { realStrengthLog } from '@/components/exercise/__fixtures__/realStrengthLog'
 import { useStore } from '@/store'
+import { useGarminDailyStore } from '@/store/garminDaily'
+import type { StrengthLogEntry } from '@/types/userData'
 import { ExercisesScreen } from './ExercisesScreen'
 
 function renderList() {
@@ -20,6 +22,7 @@ const queryRow = (name: string) => screen.queryByRole('link', { name: new RegExp
 describe('ExercisesScreen', () => {
   beforeEach(() => {
     useStore.setState({ strengthLog: realStrengthLog() })
+    useGarminDailyStore.setState({ days: {} })
   })
 
   it('lists Machine Chest Press once with its last top set and effort', () => {
@@ -76,6 +79,42 @@ describe('ExercisesScreen', () => {
 
     await user.click(within(chips).getByRole('radio', { name: /Tümü/ }))
     expect(row('Bench Press')).toBeInTheDocument()
+  })
+
+  it('badges only what changes the next decision: raise, 10% lighter, a record on the last day', () => {
+    const day = (id: string, date: string, exerciseName: string, weightKg: number, reps: number, rpe: number): StrengthLogEntry => ({
+      id,
+      date,
+      exerciseName,
+      sets: [{ weightKg, reps, rpe }],
+      createdAt: `${date}T06:00:00.000Z`,
+    })
+    useStore.setState({
+      strengthLog: [
+        ...realStrengthLog(),
+        // A heavier pushdown at RPE 8: a record, but no raise.
+        day('p2', '2026-11-17', 'Rope Pushdown', 37.5, 12, 8),
+        // Three hard days without a new best: stalled.
+        day('f1', '2026-11-09', 'Face Pull', 20, 15, 8),
+        day('f2', '2026-11-11', 'Face Pull', 20, 15, 9),
+        day('f3', '2026-11-13', 'Face Pull', 20, 15, 9),
+        day('f4', '2026-11-15', 'Face Pull', 20, 15, 9),
+      ],
+    })
+    renderList()
+
+    expect(row('Machine Chest Press')).toHaveTextContent('Artır +2,5 kg')
+    expect(row('Rope Pushdown')).toHaveTextContent('Rekor')
+    expect(row('Face Pull')).toHaveTextContent('%10 hafif')
+    expect(row('Incline Dumbbell Press')).toHaveTextContent(/^Incline Dumbbell Press30 kg × 7 · RPE 8 · 16 Kas$/)
+    for (const word of ['yeni', 'aynı', 'düştü', 'arttı']) expect(screen.queryByText(word)).toBeNull()
+  })
+
+  it('without any log leads to Bugün', () => {
+    useStore.setState({ strengthLog: [] })
+    renderList()
+    expect(screen.getByText(/^Henüz kayıt yok\. İlk seansı/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: "Bugün'e git" })).toHaveAttribute('href', '/')
   })
 
   it('puts exercises logged outside the plan in Diğer', () => {

@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Scale } from 'lucide-react'
-import { Button, Card, ListRow, Stat, StatGrid } from '@/components/ui'
+import { Button, Card } from '@/components/ui'
 import { WeighInSheet } from '@/components/progress/WeighInSheet'
-import { formatShortDate, mondayOf } from '@/lib/dates'
-import { kg } from '@/lib/format'
+import { formatShortDate } from '@/lib/dates'
+import { formatNumber, kg } from '@/lib/format'
 import { plan } from '@/lib/plan'
-import { latestWeight, weeklyAverages } from '@/lib/weight'
+import { latestWeight } from '@/lib/weight'
 import { useCheckIns } from '@/store/selectors'
 import type { IsoDate } from '@/types/userData'
 
@@ -13,52 +13,39 @@ export interface WeightCardProps {
   today: IsoDate
 }
 
-/** Latest weigh-in and this week's average, with the weigh-in sheet; an inviting row before the first one. */
+/** One row: the latest weigh-in with its date (or the start weight before the first) and "Tartı gir". */
 export function WeightCard({ today }: WeightCardProps) {
   const checkIns = useCheckIns()
   const [open, setOpen] = useState(false)
   const latest = useMemo(() => latestWeight(checkIns), [checkIns])
-  const weekAvg = useMemo(
-    () => weeklyAverages(checkIns).find((w) => w.weekStart === mondayOf(today)),
-    [checkIns, today],
-  )
 
   return (
     <>
-      {latest ? (
-        <Card
-          title="Kilo"
-          aside={
-            <Button variant="secondary" icon={Scale} onClick={() => setOpen(true)}>
-              Tartı gir
-            </Button>
-          }
-        >
-          <StatGrid>
-            <Stat
-              label="Son tartı"
-              value={latest.value}
-              unit="kg"
-              hint={latest.date === today ? 'Bugün' : formatShortDate(latest.date)}
-            />
-            <Stat
-              label="Bu hafta ort."
-              value={weekAvg?.avgKg ?? '—'}
-              unit={weekAvg ? 'kg' : undefined}
-              hint={weekAvg ? `${weekAvg.count} tartı` : undefined}
-            />
-          </StatGrid>
-        </Card>
-      ) : (
-        <Card flush>
-          <ListRow
-            leading={<Scale size={22} aria-hidden className="text-volt" />}
-            title="Tartı gir"
-            subtitle={`Başlangıç ${kg(plan.goal.startKg)}`}
-            onClick={() => setOpen(true)}
-          />
-        </Card>
-      )}
+      <Card flush>
+        <div className="flex min-h-tap-lg w-full items-center gap-3 px-4 py-2">
+          <Scale size={22} aria-hidden className="shrink-0 text-text-faint" />
+          <h2 className="min-w-0 flex-1">
+            {latest ? (
+              <>
+                <span className="block text-sm text-text-muted">
+                  {`Son tartı · ${latest.date === today ? 'Bugün' : formatShortDate(latest.date)}`}
+                </span>
+                <span className="num block text-num-sm">
+                  {formatNumber(latest.value, 2)} <span className="text-sm font-medium text-text-muted">kg</span>
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="block text-base font-medium">Henüz tartı yok</span>
+                <span className="block text-sm text-text-muted">{`Başlangıç ${kg(plan.goal.startKg)}`}</span>
+              </>
+            )}
+          </h2>
+          <Button variant="secondary" className="shrink-0" onClick={() => setOpen(true)}>
+            Tartı gir
+          </Button>
+        </div>
+      </Card>
       <WeighInSheet open={open} onClose={() => setOpen(false)} date={today} />
     </>
   )

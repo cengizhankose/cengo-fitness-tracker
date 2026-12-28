@@ -12,8 +12,8 @@ interface Tab {
 }
 
 const TABS: readonly Tab[] = [
-  { to: '/', label: 'Bugün', icon: House, owns: ['/settings'] },
-  { to: '/plan', label: 'Plan', icon: CalendarDays, owns: ['/nutrition'] },
+  { to: '/', label: 'Bugün', icon: House, owns: ['/settings', '/nutrition'] },
+  { to: '/plan', label: 'Plan', icon: CalendarDays },
   { to: '/exercises', label: 'Hareketler', icon: Dumbbell },
   { to: '/history', label: 'Geçmiş', icon: History },
   { to: '/progress', label: 'İlerleme', icon: TrendingUp },
@@ -37,7 +37,7 @@ export function TabBar() {
         {TABS.map((tab) => {
           const active = isActive(tab, pathname)
           return (
-            <li key={tab.to} className="flex-1">
+            <li key={tab.to} className="min-w-0 flex-1">
               <Link
                 to={tab.to}
                 aria-current={active ? 'page' : undefined}
@@ -51,7 +51,7 @@ export function TabBar() {
                   className={cx('absolute top-0 h-0.5 w-8 rounded-full bg-volt', !active && 'opacity-0')}
                 />
                 <tab.icon size={22} strokeWidth={active ? 2.4 : 2} aria-hidden />
-                <span className="text-xs leading-none font-semibold">{tab.label}</span>
+                <span className="text-xs leading-none font-semibold tracking-tight whitespace-nowrap">{tab.label}</span>
               </Link>
             </li>
           )

@@ -10,7 +10,7 @@ export function SyncStatusBadge() {
   if (status === 'connecting') {
     return (
       <Badge tone="neutral">
-        <RefreshCw size={12} aria-hidden className="animate-spin" />
+        <RefreshCw size={12} aria-hidden className="motion-safe:animate-spin" />
         Eşitleniyor
       </Badge>
     )

@@ -11,6 +11,8 @@ export interface ScreenProps {
   subtitle?: ReactNode
   /** lg = 28 px, for the five tab screens. Default 'md' (22 px). */
   titleSize?: 'md' | 'lg'
+  /** Wrap a long title onto a second line instead of cutting it (exercise names). */
+  wrapTitle?: boolean
   /**
    * Shows a back button. Goes back in in-app history when there is any, otherwise
    * navigates to this parent route (deep links / cold starts).
@@ -30,7 +32,16 @@ export interface ScreenProps {
 const FOOTER_HEIGHT_VAR = '--screen-footer-h'
 
 /** Page wrapper: sticky header, gutter-padded body, optional sticky primary-action footer. */
-export function Screen({ title, subtitle, titleSize = 'md', back, action, footer, children }: ScreenProps) {
+export function Screen({
+  title,
+  subtitle,
+  titleSize = 'md',
+  wrapTitle = false,
+  back,
+  action,
+  footer,
+  children,
+}: ScreenProps) {
   const navigate = useNavigate()
   const footerRef = useRef<HTMLDivElement>(null)
   const hasFooter = footer != null
@@ -63,7 +74,13 @@ export function Screen({ title, subtitle, titleSize = 'md', back, action, footer
             <IconButton icon={ChevronLeft} aria-label="Geri" onClick={goBack} className="-ml-2.5" />
           )}
           <div className="min-w-0 flex-1">
-            <h1 className={cx('truncate font-bold tracking-tight', titleSize === 'lg' ? 'text-2xl' : 'text-xl')}>
+            <h1
+              className={cx(
+                'font-bold tracking-tight',
+                wrapTitle ? 'break-words' : 'truncate',
+                titleSize === 'lg' ? 'text-2xl' : 'text-xl',
+              )}
+            >
               {title}
             </h1>
             {subtitle != null && (

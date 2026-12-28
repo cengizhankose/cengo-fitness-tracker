@@ -91,6 +91,7 @@ describe('ProgressScreen — saving weigh-ins', () => {
     seed(checkIn('2026-11-18', 95.1, { waistCm: 101, notes: 'sabah', frontPhotoKey: 'photo:2026-11-18:front' }))
     const user = renderScreen()
 
+    await user.click(screen.getByRole('button', { name: /Tartı geçmişi/ }))
     await user.click(screen.getByRole('button', { name: /^Çar 18 Kas/ }))
     const dialog = screen.getByRole('dialog', { name: 'Tartıyı düzenle' })
     expect(within(dialog).getByLabelText('Kilo')).toHaveValue('95,1')
@@ -127,50 +128,102 @@ describe('ProgressScreen — saving weigh-ins', () => {
   })
 })
 
-describe('ProgressScreen — weekly average and change', () => {
-  it('averages each week and shows the change vs the previous week', () => {
+describe('ProgressScreen — Kilo', () => {
+  it('dates the last weigh-in and never calls an old one "now"', () => {
+    seed(checkIn('2026-11-10', 96.0))
+    renderScreen()
+
+    const kilo = within(section('Kilo'))
+    expect(kilo.getByText('Son tartı').parentElement).toHaveTextContent('Sal 10 Kas · 10 gün önce')
+    expect(kilo.getByText('Bu hafta').closest('li')).toHaveTextContent('henüz tartı yok0/3sabah')
+    expect(kilo.queryByText(/Şimdi/)).not.toBeInTheDocument()
+    // 96 kg is above the 95,5 kg start: a gain, measured on that older week's average.
+    expect(kilo.getByText(/aldın/)).toHaveTextContent('0,5 kg aldın · 6 kg kaldı · 9 Kas haftası ort.')
+  })
+
+  it("lists this week's weigh-ins and the change between the last two weekly averages", () => {
     seed(checkIn('2026-11-10', 96.0), checkIn('2026-11-12', 95.6), checkIn('2026-11-18', 95.0))
     renderScreen()
 
-    const stats = within(section('Tartı'))
-    expect(stats.getByText('Bu hafta ort.').parentElement).toHaveTextContent('95kg1/3 sabah')
-    expect(stats.getByText('Son tartı').parentElement).toHaveTextContent('Çar 18 Kas')
+    const kilo = within(section('Kilo'))
+    expect(kilo.getByText('Bu hafta').closest('li')).toHaveTextContent('Çar 95 kg1/3sabah')
+    const change = kilo.getByText('Haftalık fark').closest('li')!
     // (96.0 + 95.6) / 2 = 95.8 → 95.0 this week
-    expect(stats.getByText('−0,8')).toBeInTheDocument()
-    expect(stats.getByText('düştü')).toBeInTheDocument()
+    expect(change).toHaveTextContent('ort. 95,8 → 95 kg')
+    expect(change).toHaveTextContent('−0,8kg')
+    expect(within(change).getByText('düştü')).toBeInTheDocument()
   })
 
-  it('has no change before a second week with weigh-ins', () => {
-    seed(checkIn('2026-11-16', 95.5), checkIn('2026-11-18', 95.1))
+  it('shows the goal as one unbroken range', () => {
+    seed(checkIn('2026-11-18', 94.0))
     renderScreen()
 
-    const stats = within(section('Tartı'))
-    expect(stats.getByText('Bu hafta ort.').parentElement).toHaveTextContent('95,3kg2/3 sabah')
-    expect(stats.getByText('Haftalık fark').parentElement).toHaveTextContent('—2 hafta gerekir')
+    const kilo = within(section('Kilo'))
+    expect(kilo.getByText('89–90')).toBeInTheDocument()
+    expect(kilo.getByText(/verdin/)).toHaveTextContent('1,5 kg verdin · 4 kg kaldı')
+    expect(kilo.getByRole('progressbar', { name: 'Hedefe yol' })).toHaveAttribute('aria-valuenow', '27')
+    expect(kilo.queryByText('Plandasın')).not.toBeInTheDocument()
+    expect(kilo.queryByText('Planın gerisinde')).not.toBeInTheDocument()
+  })
+
+  it('says what the chart needs with one weigh-in and draws it from two', () => {
+    seed(checkIn('2026-11-18', 94.0))
+    const { unmount } = render(
+      <MemoryRouter>
+        <ProgressScreen />
+      </MemoryRouter>,
+    )
+    expect(within(section('Kilo')).getByText('Grafik için bir tartı daha gerekiyor.')).toBeInTheDocument()
+    expect(within(section('Kilo')).queryByRole('img', { name: /^Kilo:/ })).not.toBeInTheDocument()
+    unmount()
+
+    seed(checkIn('2026-11-16', 94.6), checkIn('2026-11-18', 94.0))
+    renderScreen()
+    expect(within(section('Kilo')).getByRole('img', { name: /^Kilo: 94,6 → 94 kg, 2 tartı/ })).toBeInTheDocument()
+    expect(screen.queryByText('Grafik için bir tartı daha gerekiyor.')).not.toBeInTheDocument()
+  })
+
+  it('judges the pace once two weekly averages exist', () => {
+    seed(checkIn('2026-11-12', 95.5), checkIn('2026-11-18', 95.0))
+    renderScreen()
+
+    expect(within(section('Kilo')).getByText('Plandasın')).toBeInTheDocument()
+  })
+
+  it('flags a gain against the plan', () => {
+    seed(checkIn('2026-11-12', 95.5), checkIn('2026-11-18', 96.1))
+    renderScreen()
+
+    const kilo = within(section('Kilo'))
+    expect(kilo.getByText(/aldın/)).toHaveTextContent('0,6 kg aldın · 6,1 kg kaldı')
+    expect(kilo.getByText('Planın gerisinde')).toBeInTheDocument()
+  })
+
+  it('marks the milestone as reached inside the band', () => {
+    seed(checkIn('2026-11-18', 89.6))
+    renderScreen()
+
+    const kilo = within(section('Kilo'))
+    expect(kilo.getByText('İlk hedef tamam')).toBeInTheDocument()
+    expect(kilo.getByText(/verdin/)).toHaveTextContent('5,9 kg verdin')
+    expect(kilo.queryByText(/kaldı/)).not.toBeInTheDocument()
+  })
+
+  it('without weigh-ins explains the first step and keeps Tartı gir at the bottom', async () => {
+    const user = renderScreen()
+
+    const kilo = within(section('Kilo'))
+    expect(kilo.getByText('Henüz tartı yok')).toBeInTheDocument()
+    expect(kilo.queryByRole('progressbar')).not.toBeInTheDocument()
+    expect(kilo.queryByRole('button', { name: /Tartı geçmişi/ })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Tartı gir' }))
+    expect(within(screen.getByRole('dialog', { name: 'Tartı gir' })).getByLabelText('Kilo')).toHaveValue('95,5')
   })
 })
 
-describe('ProgressScreen — strength chart', () => {
-  it('with one week of data the header reads "bu hafta 1/5"', () => {
-    useStore.setState({
-      strengthLog: [
-        {
-          id: 'real-0',
-          date: '2026-11-16',
-          exerciseName: 'Incline Dumbbell Press',
-          sets: [{ weightKg: 30, reps: 7, rpe: 8 }],
-          createdAt: '2026-11-16T07:10:00.000Z',
-        },
-      ],
-    })
-    renderScreen()
-
-    expect(section('Güç antrenmanı')).toHaveTextContent('bu hafta 1/5')
-  })
-})
-
-describe('ProgressScreen — sets per region', () => {
-  it('lists the 7 regions as done/planned in words, and `other` only once it has sets', () => {
+describe('ProgressScreen — Bu hafta', () => {
+  it('shows sessions and every planned region as done/plan, and regions without plan sets in words', () => {
     const set = { weightKg: 50, reps: 10 }
     useStore.setState({
       strengthLog: [
@@ -186,25 +239,22 @@ describe('ProgressScreen — sets per region', () => {
     })
     renderScreen()
 
-    const card = section('Bölgelere göre set')
-    const bars = within(card).getAllByRole('progressbar')
-    expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual([
+    const card = within(section('Bu hafta'))
+    expect(card.getByText('2/5 seans')).toBeInTheDocument()
+    expect(card.getAllByRole('progressbar').map((b) => b.getAttribute('aria-label'))).toEqual([
       'Göğüs',
       'Sırt',
       'Omuz',
       'Biceps',
       'Triceps',
-      'Bacak',
       'Karın',
     ])
-    expect(within(card).getByRole('progressbar', { name: 'Göğüs' })).toHaveAttribute('aria-valuetext', '2/7 set')
-    expect(within(card).getByRole('progressbar', { name: 'Bacak' })).toHaveAttribute(
-      'aria-valuetext',
-      '2 set · planda yok',
-    )
+    expect(card.getByRole('progressbar', { name: 'Göğüs' })).toHaveAttribute('aria-valuetext', '2/7 set')
+    expect(card.getByText('Bacak').closest('li')).toHaveTextContent('2 set · planda yok')
+    expect(card.getByText('Geçen hafta 0/5 seans')).toBeInTheDocument()
   })
 
-  it('shows sets above the plan and exercises outside it', () => {
+  it('keeps sets above the plan as a number and lists exercises outside it', () => {
     const set = { weightKg: 20, reps: 12 }
     useStore.setState({
       strengthLog: [
@@ -214,75 +264,46 @@ describe('ProgressScreen — sets per region', () => {
     })
     renderScreen()
 
-    const card = section('Bölgelere göre set')
-    expect(within(card).getByRole('progressbar', { name: 'Biceps' })).toHaveAttribute(
-      'aria-valuetext',
-      '12/11 set · 1 fazla',
-    )
-    expect(within(card).getByRole('progressbar', { name: 'Diğer' })).toHaveAttribute(
-      'aria-valuetext',
-      '1 set · planda yok',
-    )
+    const card = within(section('Bu hafta'))
+    expect(card.getByRole('progressbar', { name: 'Biceps' })).toHaveAttribute('aria-valuetext', '12/11 set · 1 fazla')
+    expect(card.getByText('Biceps').closest('li')).toHaveTextContent('12/11')
+    expect(card.getByText('Diğer').closest('li')).toHaveTextContent('1 set · planda yok')
+  })
+
+  it('points to the first session before anything is logged', () => {
+    renderScreen()
+    expect(within(section('Bu hafta')).getByText("İlk seansı Bugün'den başlatınca setler burada dolar.")).toBeInTheDocument()
   })
 })
 
-describe('ProgressScreen — goal card', () => {
-  it('asks for the first weigh-in when there is none', async () => {
+describe('ProgressScreen — Haftalar chart', () => {
+  it('switches between strength days and run km', async () => {
+    useStore.setState({
+      strengthLog: [
+        {
+          id: 'real-0',
+          date: '2026-11-16',
+          exerciseName: 'Incline Dumbbell Press',
+          sets: [{ weightKg: 30, reps: 7, rpe: 8 }],
+          createdAt: '2026-11-16T07:10:00.000Z',
+        },
+      ],
+    })
     const user = renderScreen()
 
-    const goal = within(section('Hedef'))
-    expect(goal.queryByRole('progressbar')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Tartı gir' })).not.toBeInTheDocument()
-
-    await user.click(goal.getByRole('button', { name: 'İlk tartını gir' }))
-    const dialog = screen.getByRole('dialog', { name: 'Tartı gir' })
-    expect(within(dialog).getByLabelText('Kilo')).toHaveValue('95,5')
-  })
-
-  it('shows distance lost and left without a verdict after one week of data', () => {
-    seed(checkIn('2026-11-18', 94.0))
-    renderScreen()
-
-    const goal = within(section('Hedef'))
-    expect(goal.getByText(/verdin/)).toHaveTextContent('1,5 kg verdin · 4 kg kaldı')
-    expect(goal.getByRole('progressbar', { name: 'Yol' })).toHaveAttribute('aria-valuenow', '27')
-    expect(goal.queryByText('Plandasın')).not.toBeInTheDocument()
-    expect(goal.queryByText('Planın gerisinde')).not.toBeInTheDocument()
-  })
-
-  it('judges the pace once two weekly averages exist', () => {
-    seed(checkIn('2026-11-12', 95.5), checkIn('2026-11-18', 95.0))
-    renderScreen()
-
-    expect(within(section('Hedef')).getByText('Plandasın')).toBeInTheDocument()
-  })
-
-  it('flags a gain against the plan', () => {
-    seed(checkIn('2026-11-12', 95.5), checkIn('2026-11-18', 96.1))
-    renderScreen()
-
-    const goal = within(section('Hedef'))
-    expect(goal.getByText(/aldın/)).toHaveTextContent('0,6 kg aldın · 6,1 kg kaldı')
-    expect(goal.getByText('Planın gerisinde')).toBeInTheDocument()
-  })
-
-  it('marks the milestone as reached inside the band', () => {
-    seed(checkIn('2026-11-18', 89.6))
-    renderScreen()
-
-    const goal = within(section('Hedef'))
-    expect(goal.getByText('İlk hedef tamam')).toBeInTheDocument()
-    expect(goal.getByText(/verdin/)).toHaveTextContent('5,9 kg verdin')
-    expect(goal.queryByText(/kaldı/)).not.toBeInTheDocument()
-    expect(goal.getByRole('progressbar', { name: 'Yol' })).toHaveAttribute('aria-valuenow', '100')
+    const card = within(section('Haftalar'))
+    expect(card.getByText('bu hafta 1/5 gün')).toBeInTheDocument()
+    await user.click(card.getByRole('radio', { name: 'Koşu km' }))
+    expect(card.getByText('bu hafta 0 km')).toBeInTheDocument()
+    expect(card.getByText(/haftalık km burada çıkar/)).toBeInTheDocument()
   })
 })
 
 describe('ProgressScreen — Toparlanma card', () => {
-  it("shows the latest night's sleep from Garmin", () => {
+  it("shows today's sleep and dates a value that is not from today", () => {
     useGarminDailyStore.setState({
       days: {
-        '2026-11-19': { date: '2026-11-19', sleepMin: 380, updatedAt: '2026-11-19T08:00:00.000Z' },
+        '2026-11-19': { date: '2026-11-19', sleepMin: 380, steps: 9100, updatedAt: '2026-11-19T08:00:00.000Z' },
         '2026-11-20': {
           date: '2026-11-20',
           sleepMin: 432,
@@ -295,18 +316,66 @@ describe('ProgressScreen — Toparlanma card', () => {
     })
     renderScreen()
 
-    const card = section('Toparlanma')
-    expect(card).toHaveTextContent('7 sa 12 dk')
-    expect(card).toHaveTextContent('skor 81 · 23:48–07:00')
-    expect(card).not.toHaveTextContent('6 sa 20 dk')
+    const card = within(section('Toparlanma'))
+    expect(card.getByText('Uyku').closest('li')).toHaveTextContent('7sa 12dk')
+    expect(card.getByText('Uyku').closest('li')).toHaveTextContent('skor 81 · 23:48–07:00')
+    expect(card.getByText('Adım · dün').closest('li')).toHaveTextContent('9.100')
+    expect(card.queryByText('Diğer Garmin verileri')).not.toBeInTheDocument()
   })
 
-  it('is not rendered without Garmin data', () => {
+  it('folds the other synced values, each dated unless from today', async () => {
+    useGarminDailyStore.setState({
+      days: {
+        '2026-11-16': { date: '2026-11-16', vo2max: 48, updatedAt: '2026-11-16T08:00:00.000Z' },
+        '2026-11-20': {
+          date: '2026-11-20',
+          restingHr: 55,
+          trainingReadiness: 71,
+          trainingStatus: 'PRODUCTIVE',
+          bodyBatteryLow: 20,
+          bodyBatteryHigh: 85,
+          avgStress: 31,
+          deepSleepMin: 80,
+          remSleepMin: 95,
+          updatedAt: '2026-11-20T08:00:00.000Z',
+        },
+      },
+    })
+    const user = renderScreen()
+
+    const toggle = within(section('Toparlanma')).getByRole('button', { name: 'Diğer Garmin verileri' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+    const card = within(section('Toparlanma'))
+    expect(card.getByText('Antrenman hazırlığı').closest('li')).toHaveTextContent('durum: Verimli71/100')
+    expect(card.getByText('Body Battery').closest('li')).toHaveTextContent('20–85')
+    expect(card.getByText('Stres').closest('li')).toHaveTextContent('31/100')
+    expect(card.getByText('Uyku evreleri').closest('li')).toHaveTextContent('Derin 1 sa 20 dk · REM 1 sa 35 dk')
+    expect(card.getByText('VO2max').closest('li')).toHaveTextContent('Pzt 16 Kas48ml/kg/dk')
+  })
+
+  it('without Garmin data says what will appear and leads to sync settings', () => {
     renderScreen()
-    expect(screen.queryByRole('heading', { name: 'Toparlanma' })).not.toBeInTheDocument()
+    const card = within(section('Toparlanma'))
+    expect(card.getByText(/Garmin verisi gelince/)).toBeInTheDocument()
+    expect(card.getByRole('link', { name: 'Eşitlemeyi aç' })).toHaveAttribute('href', '/settings')
   })
 })
 
+describe('ProgressScreen — folded extras', () => {
+  it('keeps photos, waist and habit ticks folded', async () => {
+    const user = renderScreen()
+    const photos = screen.getByRole('button', { name: /Fotoğraf ve bel/ })
+    const habits = screen.getByRole('button', { name: /Alışkanlıklar/ })
+    expect(photos).toHaveAttribute('aria-expanded', 'false')
+    expect(habits).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(habits)
+    expect(screen.getByRole('progressbar', { name: 'Protein tuttu' })).toBeInTheDocument()
+  })
+})
 describe('WeighInSheet', () => {
   it('prefills the weight with the latest weigh-in for a new day', () => {
     seed(checkIn('2026-11-16', 95.5, { waistCm: 102 }), checkIn('2026-11-18', 95.1))

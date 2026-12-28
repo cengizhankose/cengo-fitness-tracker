@@ -15,8 +15,10 @@ export function formatTooltipDate(date: IsoDate): string {
   })
 }
 
-export const AXIS_TICK = { fill: 'var(--color-text-muted)', fontSize: 11 } as const
+/** Axis and reference-line text: never below 12 px. */
+export const CHART_FONT_PX = 12
+export const AXIS_TICK = { fill: 'var(--color-text-muted)', fontSize: CHART_FONT_PX } as const
 export const AXIS_STROKE = 'var(--color-border)'
 export const CHART_MARGIN = { top: 8, right: 8, bottom: 0, left: 0 } as const
-export const Y_AXIS_WIDTH = 36
+export const Y_AXIS_WIDTH = 40
 export const DEFAULT_CHART_HEIGHT = 180

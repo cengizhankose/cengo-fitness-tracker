@@ -1,20 +1,23 @@
 import { useId, useMemo } from 'react'
 import { Play } from 'lucide-react'
-import { Badge, Button, Sheet } from '@/components/ui'
+import { Button, Sheet } from '@/components/ui'
 import { useStartSession } from '@/components/session/useStartSession'
 import { formatActivityDuration } from '@/lib/activities'
-import { formatShortDate } from '@/lib/dates'
+import { formatShortDate, toLocalISODate } from '@/lib/dates'
 import { exerciseSummary, nextTarget } from '@/lib/exerciseStats'
 import type { NextTarget } from '@/lib/exerciseStats'
 import { formatSet, formatSetsReps, kg } from '@/lib/format'
 import { sessionById, sessionExercises } from '@/lib/plan'
-import { useStrengthLog } from '@/store/selectors'
+import { useActiveSession, useStrengthLog } from '@/store/selectors'
 import type { PlanExercise, SessionId } from '@/types/plan'
-import type { StrengthLogEntry } from '@/types/userData'
+import type { IsoDate, RecoveryLevel, SessionRecovery, StrengthLogEntry } from '@/types/userData'
+import { useTodayRecovery } from '@/components/today/useTodayRecovery'
 
 export interface SessionSheetProps {
   /** Session to show; the sheet is closed while undefined. */
   sessionId?: SessionId
+  /** Day the sheet stands for; default today. Only today's sheet applies today's recovery. */
+  date?: IsoDate
   onClose: () => void
 }
 
@@ -32,15 +35,17 @@ function targetText(target: NextTarget): string | undefined {
 function ExerciseRow({
   exercise,
   strengthLog,
+  level,
 }: {
   exercise: PlanExercise
   strengthLog: readonly StrengthLogEntry[]
+  level?: RecoveryLevel
 }) {
   const nameId = useId()
   const { summary, target } = useMemo(() => {
     const stats = exerciseSummary(strengthLog, exercise.name)
-    return { summary: stats, target: nextTarget(exercise, stats) }
-  }, [strengthLog, exercise])
+    return { summary: stats, target: nextTarget(exercise, stats, { recovery: level }) }
+  }, [strengthLog, exercise, level])
   const top = summary.last?.topSet
   const goal = targetText(target)
   return (
@@ -57,11 +62,14 @@ function ExerciseRow({
         <span className="text-text-muted">Hedef</span>
         <span className="num font-semibold text-text">{goal ?? 'İlk seansta belirle'}</span>
         {target.hint === 'increase' && target.increaseBy != null && (
-          <Badge tone="accent">
+          <span className="num font-semibold text-success">
             {target.unit === 'kg'
               ? `+${kg(target.increaseBy)}`
               : `+${target.increaseBy} ${target.unit === 'seconds' ? 'sn' : 'tekrar'}`}
-          </Badge>
+          </span>
+        )}
+        {(target.hint === 'deload' || target.hint === 'light') && (
+          <span className="font-semibold text-warning">Hafifletildi</span>
         )}
       </p>
       {target.reason && <p className="text-sm text-text-muted">{target.reason}</p>}
@@ -91,12 +99,30 @@ function ExerciseRow({
  * sets × reps, today's target from `nextTarget` and last time's load + RPE; the primary
  * action starts this session (any session may be started on any day).
  */
-export function SessionSheet({ sessionId, onClose }: SessionSheetProps) {
+export function SessionSheet({ sessionId, date, onClose }: SessionSheetProps) {
   const strengthLog = useStrengthLog()
+  const active = useActiveSession()
   const startSession = useStartSession()
+  const today = toLocalISODate()
+  const todayRecovery = useTodayRecovery(today)
   const session = sessionId ? sessionById(sessionId) : undefined
 
   if (!session) return null
+
+  // Same adjustment the session would use: a running one keeps its own; one started now takes
+  // today's (after "Normal plana dön"); another day's plan row shows the normal plan.
+  const recovery: SessionRecovery | undefined =
+    active?.planSessionId === session.id
+      ? active.recovery
+      : date == null || date === today
+        ? todayRecovery.effective
+        : undefined
+  const level = recovery?.level
+
+  // A running session is always resumed, never replaced: say which one the button opens.
+  const runningOther = active != null && active.planSessionId !== session.id
+  const runningTitle =
+    active?.planSessionId === 'free' ? 'Serbest antrenman' : (active && sessionById(active.planSessionId)?.title) ?? 'Bir seans'
 
   return (
     <Sheet
@@ -104,31 +130,41 @@ export function SessionSheet({ sessionId, onClose }: SessionSheetProps) {
       onClose={onClose}
       title={session.title}
       footer={
-        <Button size="lg" fullWidth icon={Play} onClick={() => startSession(session.id)}>
-          Bu seansı başlat
-        </Button>
+        <div className="flex flex-col gap-2">
+          {runningOther && (
+            <p className="text-sm text-text-muted">
+              {runningTitle} sürüyor. Yenisini başlatmak için önce onu bitir.
+            </p>
+          )}
+          <Button size="lg" fullWidth icon={Play} onClick={() => startSession(session.id)}>
+            {active ? (runningOther ? 'Süren seansa dön' : 'Seansa devam et') : 'Bu seansı başlat'}
+          </Button>
+        </div>
       }
     >
       <p className="num text-sm text-text-muted">
         {formatActivityDuration(session.durationMin)} · {sessionExercises(session).length} hareket
       </p>
+      {recovery && (
+        <p className="mt-1 text-sm text-warning">
+          {level === 'light' ? 'Toparlanma düşük: yükler %10 hafif, artış yok.' : 'Toparlanma düşük: bugün artış yok.'}
+          {recovery.reasons.length > 0 && <span className="text-text-muted"> {recovery.reasons.join(' · ')}</span>}
+        </p>
+      )}
       <ol aria-label="Hareketler" className="mt-1 divide-y divide-border">
         {session.items.map((item, i) => {
           if (item.kind === 'single') {
-            return <ExerciseRow key={item.exercise.name} exercise={item.exercise} strengthLog={strengthLog} />
+            return <ExerciseRow key={item.exercise.name} exercise={item.exercise} strengthLog={strengthLog} level={level} />
           }
           return (
-            <li key={`superset-${i}`} className="py-2">
-              <div className="rounded-md border-l-2 border-volt bg-raised/50 pl-3">
-                <p className="pt-2 text-xs font-semibold uppercase tracking-wider text-volt">
-                  Superset · {item.exercises.length} hareket
-                </p>
-                <ol aria-label="Superset" className="divide-y divide-border pr-3">
-                  {item.exercises.map((exercise) => (
-                    <ExerciseRow key={exercise.name} exercise={exercise} strengthLog={strengthLog} />
-                  ))}
-                </ol>
-              </div>
+            <li key={`superset-${i}`} className="py-3">
+              <p className="text-sm font-semibold">Superset · {item.exercises.length} hareket</p>
+              <p className="text-sm text-text-muted">Arka arkaya yap; dinlenme tur bitince.</p>
+              <ol aria-label="Superset" className="mt-1 ml-1 divide-y divide-border border-l border-border-strong pl-3">
+                {item.exercises.map((exercise) => (
+                  <ExerciseRow key={exercise.name} exercise={exercise} strengthLog={strengthLog} level={level} />
+                ))}
+              </ol>
             </li>
           )
         })}

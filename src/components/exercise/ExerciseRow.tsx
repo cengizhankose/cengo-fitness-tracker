@@ -1,56 +1,50 @@
-import { useMemo } from 'react'
 import type { ReactNode } from 'react'
-import { ListRow, Sparkline, TrendBadge } from '@/components/ui'
+import { ArrowDown, ArrowUp, Trophy } from 'lucide-react'
+import { Badge, ListRow } from '@/components/ui'
 import type { ExerciseSummary } from '@/lib/exerciseStats'
-import { formatNumber } from '@/lib/format'
-import { dayMetric, lastTopSetLine, metricFor, trainingDaysOldestFirst } from './exerciseView'
-
-/** Days plotted in a row's sparkline. */
-const SPARK_DAYS = 8
+import { formatIncreaseBy, lastTopSetLine } from './exerciseView'
+import type { RowDecision } from './exerciseView'
 
 export interface ExerciseRowProps {
   summary: ExerciseSummary
+  /** What the next target asks for, when it changes a decision. */
+  decision?: RowDecision
 }
 
 /**
- * Catalog row: name, last top set with effort and date, trend and sparkline; links to the detail.
- * The load/effort/date line never truncates: the sparkline needs 2+ training days and is dropped
- * on narrow rows (container query) before the text would be squeezed; the text wraps as a last resort.
+ * Catalog row: the name (wraps, never cut), the last top set with its date, and a badge only
+ * when it changes what to do next: raise, 10% lighter, or a record on the last day. The whole
+ * row opens the detail.
  */
-export function ExerciseRow({ summary }: ExerciseRowProps) {
-  const { exerciseName, unit, trainingDays, trend } = summary
-  const values = useMemo(
-    () =>
-      trainingDaysOldestFirst(summary)
-        .slice(-SPARK_DAYS)
-        .flatMap((d) => dayMetric(d) ?? []),
-    [summary],
-  )
-
-  let trailing: ReactNode
-  if (trainingDays > 0) {
-    const showSpark = trainingDays >= 2 && values.length >= 2
-    const u = metricFor(unit).unit
-    const label = `${exerciseName} son ${values.length} gün: ${formatNumber(values[0] ?? 0, 2)} → ${formatNumber(values.at(-1) ?? 0, 2)} ${u}`
-    trailing = (
-      <>
-        <TrendBadge trend={trend} />
-        {showSpark && (
-          <span className="hidden @[26rem]:inline-flex">
-            <Sparkline values={values} label={label} width={56} height={28} />
-          </span>
-        )}
-      </>
+export function ExerciseRow({ summary, decision }: ExerciseRowProps) {
+  let badge: ReactNode
+  if (decision?.kind === 'lighter') {
+    badge = (
+      <Badge tone="warning" icon={ArrowDown}>
+        {decision.text}
+      </Badge>
+    )
+  } else if (decision?.kind === 'raise') {
+    badge = (
+      <Badge tone="success" icon={ArrowUp}>
+        Artır {formatIncreaseBy(decision.target)}
+      </Badge>
+    )
+  } else if (decision?.kind === 'record') {
+    badge = (
+      <Badge tone="success" icon={Trophy}>
+        Rekor
+      </Badge>
     )
   }
 
   return (
     <ListRow
-      className="@container"
-      to={`/exercises/${encodeURIComponent(exerciseName)}`}
-      title={exerciseName}
-      subtitle={<span className="whitespace-normal">{lastTopSetLine(summary)}</span>}
-      trailing={trailing}
+      wrap
+      to={`/exercises/${encodeURIComponent(summary.exerciseName)}`}
+      title={summary.exerciseName}
+      subtitle={<span className="tabular-nums">{lastTopSetLine(summary)}</span>}
+      trailing={badge}
     />
   )
 }

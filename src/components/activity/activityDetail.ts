@@ -1,4 +1,5 @@
-import { formatNumber, kg } from '@/lib/format'
+import { formatActivityDistance, formatActivityDuration, isRunActivity } from '@/lib/activities'
+import { formatNumber, kg, pace } from '@/lib/format'
 import type { Activity, GarminStrengthSet } from '@/types/activities'
 
 /** Garmin's "BENCH_PRESS" → "Bench Press". */
@@ -58,4 +59,30 @@ export function hasActivityDetail(activity: Activity): boolean {
     (activity.hrZones?.length ?? 0) > 0 ||
     (activity.strengthSets?.length ?? 0) > 0
   )
+}
+
+/** One labelled number of an activity's summary. */
+export interface ActivityStat {
+  label: string
+  value: string
+}
+
+/** Distance (when any), duration, pace (run types, from moving time) and average/max HR. */
+export function activityStats(activity: Activity): ActivityStat[] {
+  const stats: ActivityStat[] = []
+  if (activity.distanceKm != null && activity.distanceKm > 0) {
+    stats.push({ label: 'Mesafe', value: formatActivityDistance(activity.distanceKm) })
+  }
+  stats.push({ label: 'Süre', value: formatActivityDuration(activity.durationMin) })
+  if (isRunActivity(activity) && activity.distanceKm) {
+    stats.push({ label: 'Tempo', value: pace(activity.distanceKm, activity.movingDurationMin ?? activity.durationMin) })
+  }
+  if (activity.avgHr != null) {
+    const avg = Math.round(activity.avgHr)
+    stats.push({
+      label: activity.maxHr != null ? 'Nabız ort/maks' : 'Nabız ort',
+      value: activity.maxHr != null ? `${avg} / ${Math.round(activity.maxHr)}` : String(avg),
+    })
+  }
+  return stats
 }

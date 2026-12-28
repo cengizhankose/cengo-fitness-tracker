@@ -17,11 +17,13 @@ export interface ListRowProps {
   onClick?: () => void
   /** Show the chevron. Default: true when the row is a link or button. */
   chevron?: boolean
+  /** Wrap the title and subtitle onto more lines instead of cutting them (names needed to act). */
+  wrap?: boolean
   className?: string
 }
 
 /** Full-width list row; a link (`to`), a button (`onClick`) or static. */
-export function ListRow({ title, subtitle, leading, trailing, to, onClick, chevron, className }: ListRowProps) {
+export function ListRow({ title, subtitle, leading, trailing, to, onClick, chevron, wrap = false, className }: ListRowProps) {
   const interactive = to !== undefined || onClick !== undefined
   const classes = cx(
     'flex min-h-tap-lg w-full items-center gap-3 px-4 py-2.5 text-left',
@@ -32,8 +34,10 @@ export function ListRow({ title, subtitle, leading, trailing, to, onClick, chevr
     <>
       {leading != null && <span className="flex shrink-0 items-center">{leading}</span>}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-base font-medium">{title}</span>
-        {subtitle != null && <span className="block truncate text-sm text-text-muted">{subtitle}</span>}
+        <span className={cx('block text-base font-medium', wrap ? 'break-words' : 'truncate')}>{title}</span>
+        {subtitle != null && (
+          <span className={cx('block text-sm text-text-muted', wrap ? 'break-words' : 'truncate')}>{subtitle}</span>
+        )}
       </span>
       {trailing != null && <span className="flex shrink-0 items-center gap-2 text-right">{trailing}</span>}
       {(chevron ?? interactive) && (

@@ -1,18 +1,6 @@
-import { parseLocalISODate } from '@/lib/dates'
 import { formatSet } from '@/lib/format'
 import type { ExerciseUnit } from '@/types/plan'
-import type { IsoDate, StrengthSet } from '@/types/userData'
-
-const MONTH_TR = [
-  'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-  'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
-] as const
-
-/** "Kasım 2026" — month heading of the history feed. */
-export function formatMonthYear(date: IsoDate): string {
-  const d = parseLocalISODate(date)
-  return `${MONTH_TR[d.getMonth()]} ${d.getFullYear()}`
-}
+import type { StrengthSet } from '@/types/userData'
 
 /** DOM id of a day card, the scroll target of `?date=`. */
 export function dayAnchorId(date: string): string {

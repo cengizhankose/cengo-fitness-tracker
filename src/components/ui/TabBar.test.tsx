@@ -42,7 +42,7 @@ describe('TabBar', () => {
     expect(current()).toEqual([screen.getByRole('link', { name: 'Bugün' })])
     unmount()
     renderAt('/nutrition')
-    expect(current()).toEqual([screen.getByRole('link', { name: 'Plan' })])
+    expect(current()).toEqual([screen.getByRole('link', { name: 'Bugün' })])
   })
 
   it('has no a11y violations', async () => {

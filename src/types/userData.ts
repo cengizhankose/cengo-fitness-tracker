@@ -118,6 +118,14 @@ export interface SessionRecovery {
 export interface RestTimer {
   startedAt: IsoTimestamp
   endsAt: IsoTimestamp
+  /** The set whose save started this rest, so "Düzelt" can still open it after a reload. */
+  setRef?: SavedSetRef
+}
+
+/** One logged set of the running session, by exercise and set id. */
+export interface SavedSetRef {
+  exerciseName: string
+  setId: string
 }
 
 /**

@@ -10,6 +10,7 @@ import type {
   StrengthSet,
   ActiveSession,
   FinishedSession,
+  SavedSetRef,
   SessionRecovery,
   RunLogEntry,
   IsoDate,
@@ -155,8 +156,11 @@ export interface AppState {
    */
   setSupersetSplit: (names: string[], split: boolean) => void
   upsertSessionSets: (input: SessionSetsInput) => string | undefined
-  /** Starts (or restarts) the running session's rest countdown. No-op without a session. */
-  startRest: (seconds: number) => void
+  /**
+   * Starts (or restarts) the running session's rest countdown, remembering the set that started
+   * it when given. No-op without a session.
+   */
+  startRest: (seconds: number, setRef?: SavedSetRef) => void
   /** Moves the end of the running rest by `seconds` (negative shortens), never before now. */
   adjustRest: (seconds: number) => void
   /** Ends the rest countdown early. */
@@ -405,12 +409,16 @@ export const useStore = create<AppState>()(
           }
         }),
 
-      startRest: (seconds) =>
+      startRest: (seconds, setRef) =>
         set((s) => {
           const cur = s.activeSession
           if (!cur) return {}
           const now = Date.now()
-          const rest = { startedAt: new Date(now).toISOString(), endsAt: new Date(now + seconds * 1000).toISOString() }
+          const rest = {
+            startedAt: new Date(now).toISOString(),
+            endsAt: new Date(now + seconds * 1000).toISOString(),
+            ...(setRef && { setRef }),
+          }
           return { activeSession: { ...cur, rest } }
         }),
 

@@ -1,9 +1,9 @@
 /**
- * Recharts-based chart cards. Import ONLY from lazily loaded screens
- * (`@/components/ui/charts`) so recharts stays out of the initial bundle; they are
- * deliberately not re-exported from the `@/components/ui` barrel.
+ * Recharts-based charts. Import ONLY from lazily loaded screens (`@/components/ui/charts`)
+ * so recharts stays out of the initial bundle; they are deliberately not re-exported from
+ * the `@/components/ui` barrel. They draw no card: the caller places them inside one.
  */
-export { LineChartCard } from './LineChartCard'
-export type { LineChartCardProps, LinePoint, GoalBand, GoalLine } from './LineChartCard'
-export { BarChartCard } from './BarChartCard'
-export type { BarChartCardProps, BarPoint } from './BarChartCard'
+export { DateLineChart } from './DateLineChart'
+export type { DateLineChartProps, LinePoint, GoalBand, GoalLine } from './DateLineChart'
+export { WeeklyBarChart } from './WeeklyBarChart'
+export type { WeeklyBarChartProps, BarPoint } from './WeeklyBarChart'

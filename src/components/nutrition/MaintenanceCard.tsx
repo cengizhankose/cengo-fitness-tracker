@@ -1,18 +1,47 @@
 import { useState } from 'react'
 import { Scale } from 'lucide-react'
-import { Button, Card, Stat } from '@/components/ui'
+import { Button, Card, ProgressBar, Stat } from '@/components/ui'
 import { WeighInSheet } from '@/components/progress/WeighInSheet'
 import {
   COMPLETE_DAY_MIN_KCAL,
   COMPLETE_DAY_MIN_MEALS,
   ENERGY_WINDOW_DAYS,
   GARMIN_WINDOW_DAYS,
+  MIN_COMPLETE_DAYS,
+  MIN_SPAN_DAYS,
+  MIN_WEIGH_INS,
   formatKcal,
   missingText,
 } from '@/lib/energy'
-import type { MaintenanceEstimate } from '@/lib/energy'
+import type { EnergyMissing, MaintenanceEstimate } from '@/lib/energy'
 import { formatNumber } from '@/lib/format'
 import type { IsoDate } from '@/types/userData'
+
+/** What the estimate needs, as "have / need" with a bar each: "1/5 tartı". */
+function MissingProgress({ missing }: { missing: EnergyMissing }) {
+  const rows = [
+    { label: 'Tartı', need: MIN_WEIGH_INS, short: missing.weighIns, unit: 'tartı' },
+    { label: 'Tartıların yayıldığı gün', need: MIN_SPAN_DAYS, short: missing.spanDays, unit: 'gün' },
+    { label: 'Tam öğün günü', need: MIN_COMPLETE_DAYS, short: missing.completeDays, unit: 'gün' },
+  ]
+  return (
+    <div className="flex flex-col gap-3">
+      {rows.map(({ label, need, short, unit }) => {
+        const have = need - short
+        return (
+          <ProgressBar
+            key={label}
+            label={label}
+            value={have}
+            max={need}
+            valueText={`${have}/${need} ${unit}`}
+            tone={short === 0 ? 'success' : 'neutral'}
+          />
+        )
+      })}
+    </div>
+  )
+}
 
 export interface MaintenanceCardProps {
   estimate: MaintenanceEstimate
@@ -53,6 +82,7 @@ export function MaintenanceCard({ estimate, garmin, today }: MaintenanceCardProp
           ) : (
             <>
               <p className="text-base">{missingText(estimate.missing)}</p>
+              <MissingProgress missing={estimate.missing} />
               <p className="text-sm text-text-muted">
                 {`Son ${ENERGY_WINDOW_DAYS} günün tartıları ile en az ${COMPLETE_DAY_MIN_MEALS} öğün ve ${formatNumber(COMPLETE_DAY_MIN_KCAL)} kcal girilmiş günlerden hesaplanır.`}
               </p>

@@ -1,65 +1,79 @@
 // Imports recharts via the chart kit — only the lazily loaded detail route may import this file.
-import { Card, Stat, StatGrid } from '@/components/ui'
-import { LineChartCard } from '@/components/ui/charts'
+import { useState } from 'react'
+import { Card, SegmentedControl } from '@/components/ui'
+import { DateLineChart } from '@/components/ui/charts'
 import type { LinePoint } from '@/components/ui/charts'
 import { formatDayMonth } from '@/lib/dates'
 import { EASY_RPE } from '@/lib/exerciseStats'
 import type { ExerciseSummary } from '@/lib/exerciseStats'
+import { formatNumber } from '@/lib/format'
 import { dayMetric, metricFor, trainingDaysOldestFirst } from './exerciseView'
+
+type Series = 'load' | 'rpe'
 
 export interface ExerciseChartsProps {
   summary: ExerciseSummary
 }
 
 /**
- * Top-set load (reps/seconds for non-kg units) and effort over time, as two charts so each
- * keeps its own scale at phone width. A series with a single point is shown as a plain number.
+ * One chart card with a switch between the top-set load (reps/seconds for non-kg units) and
+ * its effort. A series with one point, or the same value every day, is told in a sentence
+ * instead of drawing a flat or single-dot chart.
  */
 export function ExerciseCharts({ summary }: ExerciseChartsProps) {
+  const [series, setSeries] = useState<Series>('load')
   const metric = metricFor(summary.unit)
   const days = trainingDaysOldestFirst(summary)
-  const loadPoints: LinePoint[] = days.map((d) => ({ date: d.date, value: dayMetric(d) ?? null }))
+  const loadPoints: LinePoint[] = days.flatMap((d) => {
+    const value = dayMetric(d)
+    return value != null ? [{ date: d.date, value }] : []
+  })
   const rpePoints: LinePoint[] = days.flatMap((d) => (d.topRpe != null ? [{ date: d.date, value: d.topRpe }] : []))
+  if (loadPoints.length === 0) return null
 
-  const lastLoad = loadPoints.at(-1)
-  const lastRpe = rpePoints.at(-1)
-  if (loadPoints.length < 2 && rpePoints.length < 2) {
-    if (!lastLoad) return null
-    return (
-      <Card title="Gelişim" aside={formatDayMonth(lastLoad.date)}>
-        <StatGrid>
-          <Stat label={metric.series} value={lastLoad.value ?? '—'} unit={metric.unit} />
-          <Stat label="Efor" value={lastRpe?.value != null ? `RPE ${lastRpe.value}` : '—'} />
-        </StatGrid>
-        <p className="mt-3 text-sm text-text-muted">Grafik ikinci antrenman gününden sonra çıkar.</p>
-      </Card>
-    )
+  const load = series === 'load'
+  const points = load ? loadPoints : rpePoints
+  const unit = load ? metric.unit : undefined
+  const show = (n: number) => (load ? `${formatNumber(n, 2)} ${metric.unit}` : `RPE ${formatNumber(n)}`)
+  const values = points.map((p) => p.value!)
+  const first = points[0]
+  const last = points.at(-1)
+
+  let sentence: string | undefined
+  if (!first || !last) {
+    sentence = 'Henüz efor (RPE) kaydı yok. Seti kaydederken RPE seçersen burada çıkar.'
+  } else if (points.length === 1) {
+    sentence = `Tek kayıt var: ${show(last.value!)} (${formatDayMonth(last.date)}). Grafik ikinci antrenman gününden sonra çıkar.`
+  } else if (values.every((v) => v === values[0])) {
+    sentence = `${points.length} antrenman gününün hepsinde ${show(last.value!)} (${formatDayMonth(first.date)} – ${formatDayMonth(last.date)}).`
   }
 
   return (
-    <>
-      <LineChartCard
-        title={metric.title}
-        data={loadPoints}
-        seriesLabel={metric.series}
-        unit={metric.unit}
-      />
-      {rpePoints.length >= 2 ? (
-        <LineChartCard
-          title="Efor (RPE)"
-          data={rpePoints}
-          seriesLabel="RPE"
-          tone="warning"
-          goalLine={{ value: EASY_RPE, label: 'artır' }}
-          height={120}
+    <Card title="Gelişim">
+      <div className="flex flex-col gap-3">
+        <SegmentedControl
+          label="Grafik"
+          options={[
+            { value: 'load', label: metric.title },
+            { value: 'rpe', label: 'Efor (RPE)' },
+          ]}
+          value={series}
+          onChange={setSeries}
         />
-      ) : (
-        lastRpe && (
-          <Card title="Efor (RPE)" aside={formatDayMonth(lastRpe.date)}>
-            <Stat label="Tek kayıt" value={lastRpe.value ?? '—'} />
-          </Card>
-        )
-      )}
-    </>
+        {sentence ? (
+          <p className="py-4 text-sm text-text-muted">{sentence}</p>
+        ) : (
+          <DateLineChart
+            data={points}
+            summary={`${load ? metric.series : 'RPE'}: ${show(first!.value!)} → ${show(last!.value!)}, ${points.length} gün.`}
+            seriesLabel={load ? metric.series : 'RPE'}
+            unit={unit}
+            tone={load ? 'info' : 'warning'}
+            goalLine={load ? undefined : { value: EASY_RPE, label: `${EASY_RPE} ve altı: artır` }}
+            height={load ? 180 : 140}
+          />
+        )}
+      </div>
+    </Card>
   )
 }

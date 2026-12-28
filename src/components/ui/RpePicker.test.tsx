@@ -48,6 +48,15 @@ describe('RpePicker', () => {
     expect(checked()).toHaveLength(0)
   })
 
+  it('says the selected word on the label row, and that rating is optional', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    expect(screen.getByText('isteğe bağlı')).toBeInTheDocument()
+    await user.click(radio(9))
+    expect(screen.getByText('zor')).toBeInTheDocument()
+    expect(screen.queryByText('isteğe bağlı')).not.toBeInTheDocument()
+  })
+
   it('has a single tab stop on the selected chip (first chip when empty)', () => {
     const { unmount } = render(<Harness />)
     expect(radio(6)).toHaveAttribute('tabindex', '0')

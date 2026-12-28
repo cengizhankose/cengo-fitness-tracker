@@ -9,7 +9,7 @@ import { useStore } from '@/store'
 import { useActivitiesStore } from '@/store/activities'
 import { useGarminDailyStore } from '@/store/garminDaily'
 import { useNutritionDailyStore } from '@/store/nutritionDaily'
-import type { Activity } from '@/types/activities'
+import { useRecoveryOverrideStore } from '@/store/recoveryOverride'
 import type { GarminDaily } from '@/types/garminDaily'
 import type { StrengthLogEntry } from '@/types/userData'
 
@@ -31,6 +31,9 @@ function renderToday() {
   )
 }
 
+/** The block of the first exercise inside the session block. */
+const firstExercise = () => screen.getByText('İlk hareket').parentElement!
+
 /** The 8 single-set entries logged on 2026-11-16 from the old Log screen (no sessionId). */
 const REAL_2026_11_16: StrengthLogEntry[] = (
   [
@@ -51,97 +54,95 @@ const REAL_2026_11_16: StrengthLogEntry[] = (
   createdAt: `2026-11-16T07:${String(10 + i * 3).padStart(2, '0')}:00.000Z`,
 }))
 
-const SARIYER_RUN: Activity = {
-  id: 'garmin-25082708055',
-  garminId: 25082708055,
-  type: 'running',
-  sportGroup: 'run',
-  name: 'Sariyer Running',
-  date: '2026-11-15',
-  startTimeLocal: '2026-11-15 08:39:40',
-  durationMin: 36,
-  movingDurationMin: 35.9,
-  distanceKm: 5.073,
-  avgHr: 153,
-  maxHr: 174,
-  calories: 447,
-  aerobicTE: 2.9,
-  avgCadence: 146.6,
-  comment: 'Maratondan 14 gün sonra ilk koşu: 36 dk / 5.1 km, ortalama nabız 153.',
-  commentGeneratedAt: '2026-11-16T04:30:56.000Z',
-  planAdherence: 'unplanned',
-  planRef: '2026-11-15-sunday-post-race',
-  createdAt: '2026-11-15T08:39:40',
-  updatedAt: '2026-11-15T08:39:40',
-}
-
 beforeEach(() => {
   startSession.mockClear()
   useActivitiesStore.setState({ activities: {} })
   useGarminDailyStore.setState({ days: {} })
+  useNutritionDailyStore.setState({ days: {} })
+  useRecoveryOverrideStore.setState({ date: undefined })
 })
 
 describe('TodayScreen — plan of the day', () => {
-  it('Tuesday suggests Push with Bench Press at 80 kg × 5 and starts it', async () => {
+  it('Tuesday: Push with its first exercise and target, started from the footer by name', async () => {
     setToday('2026-11-17')
     renderToday()
 
-    expect(screen.getByRole('heading', { name: 'Push' })).toBeInTheDocument()
-    const targets = screen.getByRole('list', { name: 'Bugünün hedefleri' })
-    expect(within(targets).getByText('Bench Press').closest('li')).toHaveTextContent('80 kg × 5')
-    expect(within(targets).getByText('Incline Dumbbell Press').closest('li')).toHaveTextContent(
-      '30 kg × 8',
+    const push = sessionById('push')!
+    expect(screen.getByRole('heading', { name: 'Push' }).closest('section')).toHaveTextContent(
+      `${push.durationMin} dk · ${sessionExercises(push).length} hareket`,
     )
+    expect(firstExercise()).toHaveTextContent('Bench Press')
+    expect(firstExercise()).toHaveTextContent('80 kg × 5')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Antrenmana başla' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Push başlat' }))
     expect(startSession).toHaveBeenCalledWith('push')
   })
 
-  it('Tuesday after the real Monday log targets the last working weight', () => {
+  it('"Seansı gör" opens the whole session, "Başka seans" the picker', async () => {
     setToday('2026-11-17')
-    useStore.setState({ strengthLog: REAL_2026_11_16 })
     renderToday()
 
-    const targets = screen.getByRole('list', { name: 'Bugünün hedefleri' })
-    // Last time 30 × 7 at RPE 8: target reps not reached, so the load holds.
-    expect(within(targets).getByText('Incline Dumbbell Press').closest('li')).toHaveTextContent(
-      '30 kg × 8',
-    )
+    await userEvent.click(screen.getByRole('button', { name: 'Seansı gör' }))
+    const sheet = screen.getByRole('dialog', { name: 'Push' })
+    expect(within(sheet).getByText('Machine Chest Press')).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Kapat' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Başka seans' }))
+    expect(screen.getByRole('dialog', { name: 'Seans seç' })).toBeInTheDocument()
   })
 
-  it('Sunday makes the group run (8 km in week 1) the main card without a start button', () => {
+  it('Sunday shows the run with its target and pulse rule and no strength button in the footer', () => {
     setToday('2026-11-22')
     renderToday()
 
     const runCard = screen.getByRole('heading', { name: 'Grup koşusu' }).closest('section')!
     expect(runCard).toHaveTextContent('8 km')
     expect(runCard).toHaveTextContent("Nabız 155 altı; 162'yi geçerse yürü")
-    expect(screen.queryByRole('button', { name: 'Antrenmana başla' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /başlat$/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Antrenman ekle' })).toBeInTheDocument()
   })
 
-  it('Thursday lists the easy run under the strength card', () => {
+  it('Thursday lists the easy run under the session and starts the superset by name', () => {
     setToday('2026-11-19')
     renderToday()
 
     expect(screen.getByRole('heading', { name: 'Üst vücut superset' })).toBeInTheDocument()
     expect(screen.getByText('Kolay koşu · 20 dk')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Üst vücut superset başlat' })).toBeInTheDocument()
   })
 
-  it('Saturday offers both optional alternatives', async () => {
+  it('Friday shows the evening football next to the short session', () => {
+    setToday('2026-11-20')
+    renderToday()
+
+    expect(screen.getByRole('button', { name: 'Kısa seans başlat' })).toBeInTheDocument()
+    expect(screen.getByText('Halısaha')).toBeInTheDocument()
+    expect(screen.getByText('Akşam')).toBeInTheDocument()
+  })
+
+  it('Saturday offers both alternatives without a start button; a row opens its session', async () => {
     setToday('2026-11-21')
     renderToday()
 
     expect(screen.getByRole('heading', { name: 'Seçmeli gün' })).toBeInTheDocument()
     expect(screen.getByText('Kolay koşu · 30 dk')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Antrenmana başla' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /başlat$/ })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /Üst vücut superset/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Üst vücut superset' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Bu seansı başlat' }))
     expect(startSession).toHaveBeenCalledWith('upper-superset')
+  })
+
+  it('the week strip and the latest Garmin activity are gone', () => {
+    setToday('2026-11-17')
+    renderToday()
+    expect(screen.queryByText('Bu hafta')).not.toBeInTheDocument()
+    expect(screen.queryByText('Son aktivite')).not.toBeInTheDocument()
   })
 })
 
-describe('TodayScreen — recovery line', () => {
+describe('TodayScreen — recovery', () => {
   function seedGarmin(today: string, todayRow: Partial<GarminDaily> | undefined) {
     const days: Record<string, GarminDaily> = {}
     for (let i = 1; i <= 20; i++) {
@@ -152,29 +153,52 @@ describe('TodayScreen — recovery line', () => {
     useGarminDailyStore.setState({ days })
   }
 
-  it('hold: one short line with the reason, and no increase in the targets', () => {
+  it('hold: says what changes, with the reasons in a fold', async () => {
     setToday('2026-11-17')
     seedGarmin('2026-11-17', { hrvNightAvg: 48, restingHr: 51 })
     renderToday()
 
-    expect(screen.getByText('Toparlanma düşük: HRV 48 ms, normalin 63 · bugün artış yok')).toBeInTheDocument()
+    expect(screen.getByText('bugün artış yok')).toBeInTheDocument()
+    expect(screen.queryByText('HRV 48 ms, normalin 63')).not.toBeInTheDocument()
+    const why = screen.getByRole('button', { name: 'Neden?' })
+    expect(why).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(why)
+    expect(why).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('HRV 48 ms, normalin 63')).toBeInTheDocument()
   })
 
-  it('light: the start card previews the lighter loads', () => {
+  it('light: lighter first target; "Normal plana dön" restores it for today only and can be undone', async () => {
     setToday('2026-11-17')
     seedGarmin('2026-11-17', { hrvNightAvg: 48, restingHr: 58 })
     renderToday()
 
-    expect(screen.getByText(/^Toparlanma düşük: .* · bugün ağırlıklar %10 hafif$/)).toBeInTheDocument()
-    const targets = screen.getByRole('list', { name: 'Bugünün hedefleri' })
-    expect(within(targets).getByText('Bench Press').closest('li')).toHaveTextContent('70 kg × 5')
+    expect(screen.getByText('bugün ağırlıklar %10 hafif')).toBeInTheDocument()
+    expect(firstExercise()).toHaveTextContent('70 kg × 5')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Normal plana dön' }))
+    expect(firstExercise()).toHaveTextContent('80 kg × 5')
+    expect(useRecoveryOverrideStore.getState().date).toBe('2026-11-17')
+    expect(screen.queryByText('bugün ağırlıklar %10 hafif')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Öneriye dön' }))
+    expect(firstExercise()).toHaveTextContent('70 kg × 5')
+    expect(useRecoveryOverrideStore.getState().date).toBeUndefined()
+  })
+
+  it("a normal-plan choice from another day doesn't carry over", () => {
+    setToday('2026-11-17')
+    seedGarmin('2026-11-17', { hrvNightAvg: 48, restingHr: 58 })
+    useRecoveryOverrideStore.setState({ date: '2026-11-16' })
+    renderToday()
+    expect(firstExercise()).toHaveTextContent('70 kg × 5')
+    expect(screen.getByRole('button', { name: 'Normal plana dön' })).toBeInTheDocument()
   })
 
   it('stays quiet when normal or when only an older row exists', () => {
     setToday('2026-11-17')
     seedGarmin('2026-11-17', { hrvNightAvg: 63, restingHr: 51 })
     const { unmount } = renderToday()
-    expect(screen.queryByText(/Toparlanma düşük/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Normal plana dön' })).not.toBeInTheDocument()
     unmount()
 
     seedGarmin('2026-11-17', undefined)
@@ -182,24 +206,14 @@ describe('TodayScreen — recovery line', () => {
       days: { ...s.days, '2026-11-16': { date: '2026-11-16', hrvNightAvg: 30, updatedAt: '2026-11-16T08:00:00.000Z' } },
     }))
     renderToday()
-    expect(screen.queryByText(/Toparlanma düşük/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Normal plana dön' })).not.toBeInTheDocument()
   })
 })
 
-describe('TodayScreen — button states', () => {
-  it('start: nothing running and nothing logged today', () => {
+describe('TodayScreen — before, during and after the session', () => {
+  it('during: "Devam et" in the footer with exercise progress, no start button', () => {
     setToday('2026-11-16')
-    renderToday()
-
-    expect(screen.getByRole('button', { name: 'Antrenmana başla' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Devam et' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Başka seans ekle' })).not.toBeInTheDocument()
-  })
-
-  it('resume: a running session shows "Devam et" with exercise progress', () => {
-    setToday('2026-11-16')
-    const pull = sessionById('pull')!
-    const names = sessionExercises(pull).map((ex) => ex.name)
+    const names = sessionExercises(sessionById('pull')!).map((ex) => ex.name)
     useStore.setState({
       activeSession: {
         id: 'run-1',
@@ -229,10 +243,11 @@ describe('TodayScreen — button states', () => {
     expect(screen.getByRole('progressbar', { name: 'Hareket' }).closest('section')).toHaveTextContent(
       `1/${names.length}`,
     )
-    expect(screen.queryByRole('button', { name: 'Antrenmana başla' })).not.toBeInTheDocument()
+    expect(screen.getByText(names[1]!)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pull başlat' })).not.toBeInTheDocument()
   })
 
-  it('done: strength logged today shows what was logged and "Başka seans ekle"', () => {
+  it('after: what was done, the next planned day, and only a quiet "Başka seans ekle"', async () => {
     setToday('2026-11-17')
     useStore.getState().addStrengthEntry({
       date: '2026-11-17',
@@ -241,26 +256,45 @@ describe('TodayScreen — button states', () => {
     })
     renderToday()
 
-    expect(screen.queryByRole('button', { name: 'Antrenmana başla' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Başka seans ekle' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Push başlat' })).not.toBeInTheDocument()
+    const card = screen.getByRole('heading', { name: 'Push' }).closest('section')!
+    expect(within(card).getByText('Yapıldı')).toBeInTheDocument()
+    expect(card).toHaveTextContent('Yarın · Omuz + kol · 40 dk')
+    expect(within(card).getByRole('button', { name: 'Başka seans ekle' })).toBeInTheDocument()
+
+    await userEvent.click(within(card).getByRole('button', { name: /1 hareket · 1 set/ }))
     const logged = screen.getByRole('list', { name: 'Bugün kaydedilenler' })
-    expect(within(logged).getByRole('link', { name: /Bench Press/ })).toHaveTextContent(
-      '80 kg × 5 · RPE 9',
-    )
+    expect(within(logged).getByRole('link', { name: /Bench Press/ })).toHaveTextContent('80 kg × 5 · RPE 9')
+  })
+
+  it('after on Thursday: the run still to do is the next thing, not tomorrow', () => {
+    setToday('2026-11-19')
+    useStore.getState().addStrengthEntry({
+      date: '2026-11-19',
+      exerciseName: 'Machine Chest Press',
+      sets: [{ weightKg: 45, reps: 12, rpe: 8 }],
+    })
+    renderToday()
+
+    expect(screen.getByText('Kolay koşu · 20 dk')).toBeInTheDocument()
+    expect(screen.queryByText(/^Yarın/)).not.toBeInTheDocument()
   })
 })
 
-describe('TodayScreen — daily ticks', () => {
-  it('ticking protein writes the checklist of today', async () => {
+describe('TodayScreen — Günlük', () => {
+  it('one folded row with the count; unfolding shows the checks and ticking writes today', async () => {
     setToday('2026-11-17')
     renderToday()
 
-    const protein = screen.getByRole('checkbox', { name: 'Protein tuttu' })
-    expect(protein).toHaveAttribute('aria-checked', 'false')
-    await userEvent.click(protein)
+    const row = screen.getByRole('button', { name: /Günlük · 0\/3/ })
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    await userEvent.click(row)
 
+    const protein = screen.getByRole('checkbox', { name: 'Protein tuttu' })
+    await userEvent.click(protein)
     expect(useStore.getState().checklist['2026-11-17']?.items.hitProteinTarget).toBe(true)
-    expect(protein).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('button', { name: /Günlük · 1\/3/ })).toHaveTextContent('Antrenman, Uyku')
   })
 
   it('the workout tick reflects the auto-tick from logging and stays toggleable', async () => {
@@ -272,6 +306,7 @@ describe('TodayScreen — daily ticks', () => {
     })
     renderToday()
 
+    await userEvent.click(screen.getByRole('button', { name: /Günlük · 1\/3/ }))
     const workout = screen.getByRole('checkbox', { name: /Antrenman yapıldı/ })
     expect(workout).toHaveAttribute('aria-checked', 'true')
     await userEvent.click(workout)
@@ -280,17 +315,11 @@ describe('TodayScreen — daily ticks', () => {
 })
 
 describe('TodayScreen — real 2026-11-16 data', () => {
-  it('titles the done card "Bugünkü antrenman" (not Pull) and shows the 8 logged sets with RPE', () => {
+  it('titles the done block "Bugünkü antrenman" (not Pull) and unfolds the 8 logged sets with RPE', async () => {
     setToday('2026-11-16')
     useStore.setState({
       strengthLog: REAL_2026_11_16,
       checklist: {
-        '2026-09-15': {
-          date: '2026-09-15',
-          items: { completedWorkout: true },
-          autoWorkout: true,
-          updatedAt: '2026-09-17T13:10:04.507Z',
-        },
         '2026-11-16': {
           date: '2026-11-16',
           items: { completedWorkout: true },
@@ -299,14 +328,14 @@ describe('TodayScreen — real 2026-11-16 data', () => {
         },
       },
     })
-    useActivitiesStore.setState({ activities: { [SARIYER_RUN.id]: SARIYER_RUN } })
     renderToday()
 
     expect(screen.queryByRole('heading', { name: 'Pull' })).not.toBeInTheDocument()
     const card = screen.getByRole('heading', { name: 'Bugünkü antrenman' }).closest('section')!
     expect(within(card).getByText('Yapıldı')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Antrenmana başla' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pull başlat' })).not.toBeInTheDocument()
 
+    await userEvent.click(within(card).getByRole('button', { name: /7 hareket · 8 set/ }))
     const logged = screen.getByRole('list', { name: 'Bugün kaydedilenler' })
     const rows = within(logged).getAllByRole('link')
     expect(rows.map((r) => r.getAttribute('href'))).toEqual(
@@ -320,30 +349,14 @@ describe('TodayScreen — real 2026-11-16 data', () => {
         'Rope Pushdown',
       ].map((n) => `/exercises/${encodeURIComponent(n)}`),
     )
-    const setCount = rows.reduce((n, row) => n + within(row).getAllByRole('listitem').length, 0)
-    expect(setCount).toBe(8)
-
     const chest = within(logged).getByRole('link', { name: /Machine Chest Press/ })
     expect(chest).toHaveTextContent('40 kg × 10 · RPE 7')
     expect(chest).toHaveTextContent('40 kg × 12 · RPE 7')
-    expect(within(logged).getByRole('link', { name: /Lat Pulldown/ })).toHaveTextContent(
-      '60 kg × 10 · RPE 9',
-    )
-
-    expect(screen.getByRole('checkbox', { name: /Antrenman yapıldı/ })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
-    expect(screen.getByRole('link', { name: 'Geçmiş' })).toHaveAttribute('href', '/history')
-    expect(screen.getByRole('link', { name: /Bugün henüz öğün yok.*Hedef 2\.400 kcal · 190 g protein/ })).toHaveAttribute(
-      'href',
-      '/nutrition',
-    )
   })
 })
 
 describe('TodayScreen — food', () => {
-  it("shows today's kcal and protein against the plan targets, linking to /nutrition", () => {
+  it("kcal and protein against the targets with what is left, opening /nutrition", () => {
     setToday('2026-11-17')
     useNutritionDailyStore.setState({
       days: {
@@ -360,20 +373,71 @@ describe('TodayScreen — food', () => {
       },
     })
     renderToday()
-    const link = screen.getByRole('link', { name: /1\.250 \/ 2\.400 kcal/ })
-    expect(link).toHaveTextContent('95 / 190 g protein')
+    const link = screen.getByRole('link', { name: /Beslenme/ })
     expect(link).toHaveAttribute('href', '/nutrition')
-    useNutritionDailyStore.setState({ days: {} })
+    expect(screen.getByRole('progressbar', { name: 'Kalori' })).toHaveAttribute(
+      'aria-valuetext',
+      '1.250 / 2.400 kcal, 1.150 kalan',
+    )
+    expect(screen.getByRole('progressbar', { name: 'Protein' })).toHaveAttribute(
+      'aria-valuetext',
+      '95 / 190 g, 95 kalan',
+    )
+  })
+
+  it('over the kcal target says how much, reached protein says done', () => {
+    setToday('2026-11-17')
+    useNutritionDailyStore.setState({
+      days: {
+        '2026-11-17': {
+          date: '2026-11-17',
+          kcal: 2550,
+          proteinG: 200,
+          meals: [{ time: '20:00', name: 'Akşam', kcal: 2550, proteinG: 200 }],
+          updatedAt: '2026-11-17T20:10:00.000Z',
+        },
+      },
+    })
+    renderToday()
+    expect(screen.getByText(/150 fazla/)).toBeInTheDocument()
+    expect(screen.getByText(/Hedef tamam/)).toBeInTheDocument()
+  })
+
+  it('no meal yet is a normal state with the targets', () => {
+    setToday('2026-11-17')
+    renderToday()
+    expect(screen.getByRole('link', { name: /Beslenme.*Henüz öğün yok.*Hedef 2\.400 kcal · 190 g protein/ })).toHaveAttribute(
+      'href',
+      '/nutrition',
+    )
   })
 })
 
-describe('TodayScreen — done card title', () => {
-  it('uses the day\'s planned title when every logged exercise belongs to it', () => {
+describe('TodayScreen — weight', () => {
+  it('one row with the dated last weigh-in and "Tartı gir"', async () => {
+    setToday('2026-11-17')
+    useStore.setState({
+      checkIns: {
+        '2026-11-14': {
+          date: '2026-11-14',
+          weightKg: 80.4,
+          createdAt: '2026-11-14T06:00:00.000Z',
+          updatedAt: '2026-11-14T06:00:00.000Z',
+        },
+      },
+    })
+    renderToday()
+    expect(screen.getByRole('heading', { name: /Son tartı · Cmt 14 Kas.*80,4/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Tartı gir' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+})
+
+describe('TodayScreen — done block title', () => {
+  it("uses the day's planned title when every logged exercise belongs to it", () => {
     setToday('2026-11-16')
     useStore.setState({
-      strengthLog: REAL_2026_11_16.filter((e) =>
-        ['Seated Cable Row', 'Cable Curl'].includes(e.exerciseName),
-      ),
+      strengthLog: REAL_2026_11_16.filter((e) => ['Seated Cable Row', 'Cable Curl'].includes(e.exerciseName)),
     })
     renderToday()
     expect(screen.getByRole('heading', { name: 'Pull' })).toBeInTheDocument()
@@ -389,5 +453,26 @@ describe('TodayScreen — done card title', () => {
     renderToday()
     expect(screen.getByRole('heading', { name: 'Üst vücut superset' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Pull' })).not.toBeInTheDocument()
+  })
+
+  it("uses the finished session's own record when there is one", () => {
+    setToday('2026-11-16')
+    useStore.setState({
+      strengthLog: REAL_2026_11_16.filter((e) => e.exerciseName === 'Cable Curl').map((e) => ({
+        ...e,
+        sessionId: 'session-2',
+      })),
+      finishedSessions: {
+        'session-2': {
+          id: 'session-2',
+          date: '2026-11-16',
+          planSessionId: 'shoulders-arms',
+          startedAt: '2026-11-16T07:00:00.000Z',
+          finishedAt: '2026-11-16T07:40:00.000Z',
+        },
+      },
+    })
+    renderToday()
+    expect(screen.getByRole('heading', { name: 'Omuz + kol' })).toBeInTheDocument()
   })
 })

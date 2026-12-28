@@ -2,6 +2,7 @@
 
 import { groupStrengthByDay, type ExerciseDay } from '@/lib/exerciseStats'
 import { isRunActivity, manualRuns } from '@/lib/activities'
+import { addDays, formatDayMonth, mondayOf, parseLocalISODate } from '@/lib/dates'
 import type { Activity } from '@/types/activities'
 import type { CheckIn, IsoDate, RunLogEntry, StrengthLogEntry } from '@/types/userData'
 
@@ -87,4 +88,42 @@ export function filterTimeline(days: readonly TimelineDay[], filter: TimelineFil
     if (narrowed.strength.length || narrowed.activities.length || narrowed.runs.length) out.push(narrowed)
   }
   return out
+}
+
+/** Monday–Sunday slice of the feed. */
+export interface TimelineWeek {
+  /** Monday of the week. */
+  start: IsoDate
+  /** "Bu hafta", "Geçen hafta", else the date range ("1–7 Ara", "29 Ara – 4 Oca 2026"). */
+  label: string
+  days: TimelineDay[]
+}
+
+/** Range label of the week starting `monday`; the year is added when it is not `today`'s. */
+export function weekRangeLabel(monday: IsoDate, today: IsoDate): string {
+  const sunday = addDays(monday, 6)
+  const sameMonth = monday.slice(0, 7) === sunday.slice(0, 7)
+  const range = sameMonth
+    ? `${parseLocalISODate(monday).getDate()}–${formatDayMonth(sunday)}`
+    : `${formatDayMonth(monday)} – ${formatDayMonth(sunday)}`
+  return sunday.slice(0, 4) === today.slice(0, 4) ? range : `${range} ${sunday.slice(0, 4)}`
+}
+
+/** Groups newest-first days into weeks, keeping their order. */
+export function groupTimelineByWeek(days: readonly TimelineDay[], today: IsoDate): TimelineWeek[] {
+  const thisWeek = mondayOf(today)
+  const lastWeek = addDays(thisWeek, -7)
+  const weeks: TimelineWeek[] = []
+  for (const day of days) {
+    const start = mondayOf(day.date)
+    const current = weeks[weeks.length - 1]
+    if (current?.start === start) {
+      current.days.push(day)
+      continue
+    }
+    const label =
+      start === thisWeek ? 'Bu hafta' : start === lastWeek ? 'Geçen hafta' : weekRangeLabel(start, today)
+    weeks.push({ start, label, days: [day] })
+  }
+  return weeks
 }

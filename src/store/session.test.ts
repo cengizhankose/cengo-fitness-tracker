@@ -472,6 +472,31 @@ describe('finished session record', () => {
   })
 })
 
+describe('rest timer', () => {
+  it('remembers the saved set it started from, keeps it when moved, and persists it', () => {
+    s().startSession(DATE, 'pull', NAMES)
+    const setRef = { exerciseName: 'Bench', setId: 'set-1' }
+    s().startRest(120, setRef)
+    const { startedAt, endsAt } = s().activeSession!.rest!
+    expect(Date.parse(endsAt) - Date.parse(startedAt)).toBe(120_000)
+    expect(s().activeSession?.rest?.setRef).toEqual(setRef)
+
+    s().adjustRest(15)
+    expect(s().activeSession?.rest?.setRef).toEqual(setRef)
+    const persisted = JSON.parse(localStorage.getItem('cengo-cut')!).state
+    expect(persisted.activeSession.rest.setRef).toEqual(setRef)
+
+    s().skipRest()
+    expect(s().activeSession?.rest).toBeUndefined()
+  })
+
+  it('a rest without a set reference stores none', () => {
+    s().startSession(DATE, 'pull', NAMES)
+    s().startRest(60)
+    expect(s().activeSession?.rest).not.toHaveProperty('setRef')
+  })
+})
+
 describe('backwards compatibility with persisted v1 data', () => {
   it('rehydrates entries that predate set kinds, session ids and the cursor into v3', async () => {
     localStorage.setItem(

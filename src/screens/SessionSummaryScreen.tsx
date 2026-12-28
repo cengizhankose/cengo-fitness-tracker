@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { Home, Trophy } from 'lucide-react'
+import { CircleCheck, Home, Info, Trophy } from 'lucide-react'
 import { Badge, Button, Card, ListRow, Screen, Stat, StatGrid } from '@/components/ui'
 import { formatRecordValue } from '@/components/session/sessionModel'
 import { formatShortDate } from '@/lib/dates'
@@ -8,6 +8,7 @@ import { formatNumber, kg } from '@/lib/format'
 import { sessionById } from '@/lib/plan'
 import { recordLabel } from '@/lib/records'
 import { sessionSummary } from '@/lib/sessionSummary'
+import type { SessionSummary } from '@/lib/sessionSummary'
 import { useStore } from '@/store'
 import { useStrengthLog } from '@/store/selectors'
 
@@ -15,6 +16,20 @@ import { useStrengthLog } from '@/store/selectors'
 function sessionTitle(planSessionId: string | undefined): string {
   if (planSessionId === 'free') return 'Serbest antrenman'
   return (planSessionId && sessionById(planSessionId)?.title) || 'Antrenman'
+}
+
+/**
+ * Volume against the previous time of the same plan session, worded calmly: less is simply
+ * less (a light or short day is fine). Undefined when there is nothing to compare.
+ */
+function comparison(summary: SessionSummary, title: string): string | undefined {
+  const { previous, planSessionId } = summary
+  if (!planSessionId || !sessionById(planSessionId)) return undefined
+  if (!previous) return `${title} için ilk kayıt, karşılaştırma yok`
+  const since = formatShortDate(previous.date)
+  if (previous.changeKg === 0) return `Geçen seferle aynı hacim · ${since}`
+  const by = kg(Math.abs(previous.changeKg))
+  return `Geçen seferden ${by} ${previous.changeKg > 0 ? 'fazla' : 'az'} hacim · ${since}`
 }
 
 /**
@@ -32,30 +47,37 @@ export function SessionSummaryScreen() {
   if (!summary) return <Navigate to="/" replace />
 
   const title = sessionTitle(summary.planSessionId)
-  const { previous } = summary
+  const counted = summary.workingSets > 0
+  const versus = comparison(summary, title)
 
   return (
     <Screen
-      title="Antrenman özeti"
-      subtitle={`${title} · ${formatShortDate(summary.date)}`}
+      title={title}
+      subtitle={`Antrenman özeti · ${formatShortDate(summary.date)}`}
       footer={
         <Button size="lg" fullWidth icon={Home} to="/" replace>
           Bugün'e dön
         </Button>
       }
     >
+      <p className="flex items-center gap-2 text-base font-medium">
+        {counted ? (
+          <CircleCheck size={20} aria-hidden className="shrink-0 text-success" />
+        ) : (
+          <Info size={20} aria-hidden className="shrink-0 text-text-muted" />
+        )}
+        {counted ? 'Antrenman kaydedildi' : 'Setler kaydedildi; çalışma seti olmadığı için antrenman sayılmadı'}
+      </p>
+
       <Card>
         <StatGrid>
           {summary.durationMin != null && <Stat label="Süre" value={summary.durationMin} unit="dk" />}
           <Stat label="Çalışma seti" value={summary.workingSets} />
-          <Stat
-            label="Toplam hacim"
-            value={formatNumber(summary.volumeKg)}
-            unit="kg"
-            delta={previous ? { value: previous.changeKg, unit: 'kg' } : undefined}
-            hint={previous ? `Önceki ${title}: ${kg(previous.volumeKg)} · ${formatShortDate(previous.date)}` : undefined}
-          />
+          <div className="col-span-2">
+            <Stat label="Hacim" value={formatNumber(summary.volumeKg)} unit="kg" />
+          </div>
         </StatGrid>
+        {versus && <p className="mt-4 text-sm text-text-muted tabular-nums">{versus}</p>}
       </Card>
 
       {summary.records.length > 0 && (
@@ -64,7 +86,7 @@ export function SessionSummaryScreen() {
             <ListRow
               key={`${r.exerciseName}:${r.kind}`}
               title={r.exerciseName}
-              subtitle={recordLabel(r.kind, r.unit)}
+              subtitle={`Rekor · ${recordLabel(r.kind, r.unit)}`}
               trailing={<span className="num font-semibold">{formatRecordValue(r, r.unit)}</span>}
             />
           ))}
@@ -76,9 +98,7 @@ export function SessionSummaryScreen() {
           <ListRow
             key={ex.name}
             title={ex.name}
-            subtitle={
-              ex.volumeKg > 0 ? `${ex.workingSets} set · ${kg(ex.volumeKg)}` : `${ex.workingSets} set`
-            }
+            subtitle={ex.volumeKg > 0 ? `${ex.workingSets} set · ${kg(ex.volumeKg)}` : `${ex.workingSets} set`}
           />
         ))}
       </Card>

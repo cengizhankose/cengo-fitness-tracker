@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildTimeline, filterTimeline } from '@/lib/timeline'
+import { buildTimeline, filterTimeline, groupTimelineByWeek, weekRangeLabel } from '@/lib/timeline'
+import type { TimelineDay } from '@/lib/timeline'
 import type { Activity } from '@/types/activities'
 import type { CheckIn, RunLogEntry, StrengthLogEntry } from '@/types/userData'
 
@@ -99,5 +100,28 @@ describe('filterTimeline', () => {
     const days = filterTimeline(timeline, 'other')
     expect(days.map((d) => d.date)).toEqual(['2026-09-27'])
     expect(days[0]!.activities.map((a) => a.id)).toEqual(['garmin-swim'])
+  })
+})
+
+describe('groupTimelineByWeek', () => {
+  const day = (date: string): TimelineDay => ({ date, strength: [], activities: [], runs: [] })
+
+  it('labels this week, last week, then date ranges', () => {
+    // 2026-12-28 is a Monday.
+    const weeks = groupTimelineByWeek(
+      [day('2026-12-30'), day('2026-12-28'), day('2026-12-27'), day('2026-12-15'), day('2026-12-14')],
+      '2026-12-30',
+    )
+    expect(weeks.map((w) => [w.label, w.days.map((d) => d.date)])).toEqual([
+      ['Bu hafta', ['2026-12-30', '2026-12-28']],
+      ['Geçen hafta', ['2026-12-27']],
+      ['14–20 Ara', ['2026-12-15', '2026-12-14']],
+    ])
+  })
+
+  it('spans months and adds the year of other years', () => {
+    expect(weekRangeLabel('2026-11-30', '2026-12-30')).toBe('30 Kas – 6 Ara')
+    expect(weekRangeLabel('2025-12-29', '2026-12-30')).toBe('29 Ara – 4 Oca')
+    expect(weekRangeLabel('2025-12-01', '2026-12-30')).toBe('1–7 Ara 2025')
   })
 })

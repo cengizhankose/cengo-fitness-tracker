@@ -135,6 +135,70 @@ export function formatLoggedSet(set: Pick<StrengthSet, 'weightKg' | 'reps' | 'rp
   return set.rpe != null ? `${base} · RPE ${formatNumber(set.rpe)}` : base
 }
 
+/** The group holding `name`, if any. */
+export function groupOf(groups: readonly SessionGroup[], name: string): SessionGroup | undefined {
+  return groups.find((g) => groupMembers(g).some((m) => m.name === name))
+}
+
+/** What saving a set leads to: a rest of `restSeconds` (none = straight on) and where the cursor goes. */
+export interface AfterSave {
+  restSeconds?: number
+  /** Undefined = stay on the exercise. */
+  nextIndex?: number
+}
+
+/**
+ * The flow after a set of `kind` was saved on `current` (counts already include it).
+ * - A warmup keeps its short rest and never moves the cursor or the round.
+ * - The working set that completes the plan goes straight to "Seansı bitir": no rest.
+ * - Inside a superset (not split) the next member that has not done this round follows at
+ *   once; rest starts when the round is complete.
+ * - Everything else rests, then moves on like `nextExerciseIndex`.
+ */
+export function afterSave(
+  groups: readonly SessionGroup[],
+  workingDone: (name: string) => number,
+  current: string,
+  kind: SetKind,
+  completesPlan: boolean,
+): AfterSave {
+  if (kind === 'warmup') return { restSeconds: REST_SECONDS.warmup }
+  if (completesPlan) return {}
+  const group = groupOf(groups, current)
+  if (group?.kind === 'superset') {
+    const members = group.exercises
+    const at = members.findIndex((m) => m.name === current)
+    const round = workingDone(current)
+    for (let k = 1; k < members.length; k++) {
+      const ex = members[(at + k) % members.length]!
+      if ((ex.planExercise?.sets ?? 0) >= round && workingDone(ex.name) < round) return { nextIndex: ex.index }
+    }
+  }
+  return { restSeconds: REST_SECONDS.working, nextIndex: nextExerciseIndex(groups, workingDone, current) }
+}
+
+/**
+ * Where the editor stands on `current`: "Set 2/3", in a superset "Tur 1/2 · Hareket 1/3",
+ * past the plan "Ek set · 4. set", and "Set 2" without a target.
+ */
+export function positionLabel(
+  groups: readonly SessionGroup[],
+  current: SessionExerciseRef,
+  workingDone: (name: string) => number,
+): string {
+  const n = workingDone(current.name) + 1
+  const planned = current.planExercise?.sets
+  if (planned === undefined) return `Set ${n}`
+  const group = groupOf(groups, current.name)
+  if (group?.kind === 'superset') {
+    const members = group.exercises
+    const member = `Hareket ${members.findIndex((m) => m.name === current.name) + 1}/${members.length}`
+    const total = supersetRounds(members, workingDone).total
+    return n > planned ? `Ek set · ${member}` : `Tur ${n}/${total} · ${member}`
+  }
+  return n > planned ? `Ek set · ${n}. set` : `Set ${n}/${planned}`
+}
+
 /** "Rekor · Ağırlık, e1RM" for a set that broke records; undefined otherwise. */
 export function recordBadgeText(records: readonly SetRecord[] | undefined, unit: ExerciseUnit): string | undefined {
   if (!records || records.length === 0) return undefined

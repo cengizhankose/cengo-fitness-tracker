@@ -31,11 +31,11 @@ export function SessionPickerList({ suggested, onPick }: SessionPickerListProps)
           Süren seans: <span className="font-semibold text-text">{running}</span>. Seçince ona dönersin.
         </p>
       )}
-      <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+      <ul className="divide-y divide-border overflow-hidden rounded-lg bg-card">
         {plan.sessions.map((s) => (
           <li key={s.id}>
             <ListRow
-              leading={<Dumbbell size={20} aria-hidden className="text-volt" />}
+              leading={<Dumbbell size={20} aria-hidden className="text-text-muted" />}
               title={s.title}
               subtitle={`${sessionExercises(s).length} hareket · ${s.durationMin} dk`}
               trailing={s.id === suggested ? <Badge tone="accent">Önerilen</Badge> : undefined}
