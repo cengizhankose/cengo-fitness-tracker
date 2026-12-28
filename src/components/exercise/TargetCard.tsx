@@ -44,7 +44,7 @@ export function TargetCard({ summary, placements }: TargetCardProps) {
   const sharedHint = lines.every((l) => l.hint === lines[0]?.hint) ? lines[0]?.hint : undefined
 
   return (
-    <Card title="Sıradaki hedef" tone="accent">
+    <Card title="Sıradaki hedef">
       <ul className="flex flex-col gap-3">
         {lines.map((line) => (
           <li key={line.key} className="flex items-center justify-between gap-3">

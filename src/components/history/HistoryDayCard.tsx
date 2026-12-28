@@ -33,8 +33,7 @@ export function HistoryDayCard({ day, highlighted = false, onEditExercise, onRem
         as="article"
         titleAs="h3"
         title={formatShortDate(day.date)}
-        tone={highlighted ? 'accent' : undefined}
-        className={highlighted ? 'border-volt/60' : undefined}
+        className={highlighted ? 'ring-1 ring-volt/60 ring-inset' : undefined}
       >
         <div className="flex flex-col gap-3">
           {(weight != null || waist != null) && (

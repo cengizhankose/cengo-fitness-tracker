@@ -200,7 +200,6 @@ function RunningSession({ active }: { active: ActiveSession }) {
       {active.recovery && (
         <Card
           title="Toparlanma düşük"
-          tone="warning"
           footer={
             <Button variant="secondary" fullWidth onClick={clearSessionRecovery}>
               Normal seansa dön

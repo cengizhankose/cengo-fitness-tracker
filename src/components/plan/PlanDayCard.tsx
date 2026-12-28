@@ -26,7 +26,6 @@ export function PlanDayCard({ day, isToday, longRunTargetKm, onOpenSession }: Pl
         as="div"
         titleAs="h3"
         flush
-        tone={isToday ? 'accent' : undefined}
         title={
           <span id={titleId} className="flex items-baseline gap-2">
             {DAY_LABEL_TR[day.dayName]}{' '}

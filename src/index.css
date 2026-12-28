@@ -7,15 +7,15 @@
 @theme {
   /* ---- Surfaces ---- */
   --color-bg:            #0a0b0d;
-  --color-card:          #131519;
-  --color-raised:        #1c1f26;
+  --color-card:          #16191f;
+  --color-raised:        #20242c;
   --color-border:        #2a2f38;
   --color-border-strong: #3d4452;
 
   /* ---- Text ---- */
-  --color-text:          #f4f6f8; /* 15.9:1 on raised */
-  --color-text-muted:    #a8b0bd; /*  7.5:1 on raised */
-  --color-text-faint:    #8a93a3; /*  5.3:1 on raised */
+  --color-text:          #f4f6f8; /* 14.4:1 on raised */
+  --color-text-muted:    #a8b0bd; /*  7.1:1 on raised */
+  --color-text-faint:    #8a93a3; /*  5.0:1 on raised */
 
   /* ---- Action (the only colour that means "tap me") ---- */
   --color-volt:          #c6f135;
@@ -57,6 +57,8 @@
   --text-lg--line-height: 1.5rem;
   --text-xl: 1.375rem;
   --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.75rem; /* titles of the five tab screens */
+  --text-2xl--line-height: 2.125rem;
 
   /* numeric display (kg / reps / body weight) — pair with the `num` utility */
   --text-num-sm: 1.25rem;
@@ -65,6 +67,8 @@
   --text-num--line-height: 1;
   --text-num-lg: 2.5rem;
   --text-num-lg--line-height: 1;
+  --text-num-xl: 3rem; /* rest countdown, readable at arm's length */
+  --text-num-xl--line-height: 1;
 
   /* ---- Motion ---- */
   --animate-sheet-in: sheet-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);

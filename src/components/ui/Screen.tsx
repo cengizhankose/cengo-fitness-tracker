@@ -3,11 +3,14 @@ import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { IconButton } from './IconButton'
+import { cx } from './cx'
 
 export interface ScreenProps {
   /** Header title (the page h1). */
   title: string
   subtitle?: ReactNode
+  /** lg = 28 px, for the five tab screens. Default 'md' (22 px). */
+  titleSize?: 'md' | 'lg'
   /**
    * Shows a back button. Goes back in in-app history when there is any, otherwise
    * navigates to this parent route (deep links / cold starts).
@@ -27,7 +30,7 @@ export interface ScreenProps {
 const FOOTER_HEIGHT_VAR = '--screen-footer-h'
 
 /** Page wrapper: sticky header, gutter-padded body, optional sticky primary-action footer. */
-export function Screen({ title, subtitle, back, action, footer, children }: ScreenProps) {
+export function Screen({ title, subtitle, titleSize = 'md', back, action, footer, children }: ScreenProps) {
   const navigate = useNavigate()
   const footerRef = useRef<HTMLDivElement>(null)
   const hasFooter = footer != null
@@ -54,13 +57,15 @@ export function Screen({ title, subtitle, back, action, footer, children }: Scre
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="pt-safe sticky top-0 z-20 border-b border-border/60 bg-bg/90 backdrop-blur-md">
+      <header className="pt-safe sticky top-0 z-20 bg-bg">
         <div className="flex min-h-14 items-center gap-1 px-gutter py-1.5">
           {back !== undefined && (
             <IconButton icon={ChevronLeft} aria-label="Geri" onClick={goBack} className="-ml-2.5" />
           )}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-xl font-bold tracking-tight">{title}</h1>
+            <h1 className={cx('truncate font-bold tracking-tight', titleSize === 'lg' ? 'text-2xl' : 'text-xl')}>
+              {title}
+            </h1>
             {subtitle != null && (
               <p className="truncate text-sm text-text-muted">{subtitle}</p>
             )}
@@ -82,7 +87,7 @@ export function Screen({ title, subtitle, back, action, footer, children }: Scre
       {footer != null && (
         <div
           ref={footerRef}
-          className="sticky bottom-0 z-20 border-t border-border/60 bg-bg/95 px-gutter pt-3 pb-[calc(0.75rem+var(--chrome-bottom,0px))] backdrop-blur-md"
+          className="sticky bottom-0 z-20 border-t border-border bg-bg px-gutter pt-3 pb-[calc(0.75rem+var(--chrome-bottom,0px))]"
         >
           {footer}
         </div>

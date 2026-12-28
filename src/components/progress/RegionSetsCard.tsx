@@ -21,7 +21,7 @@ export function RegionSetsCard({ weeks }: { weeks: RegionWeek[] }) {
               value={Math.min(week.done, week.planned)}
               max={week.planned}
               valueText={regionSetsText(week)}
-              tone={week.planned > 0 && week.done >= week.planned ? 'success' : 'accent'}
+              tone={week.planned > 0 && week.done >= week.planned ? 'success' : 'neutral'}
             />
           </li>
         ))}

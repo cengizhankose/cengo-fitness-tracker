@@ -32,7 +32,7 @@ function isActive(tab: Tab, pathname: string): boolean {
 export function TabBar() {
   const { pathname } = useLocation()
   return (
-    <nav aria-label="Ana menü" className="pb-safe z-30 border-t border-border bg-card/95 backdrop-blur-md">
+    <nav aria-label="Ana menü" className="pb-safe z-30 border-t border-border bg-bg">
       <ul className="mx-auto flex h-tabbar max-w-md items-stretch">
         {TABS.map((tab) => {
           const active = isActive(tab, pathname)
@@ -51,7 +51,7 @@ export function TabBar() {
                   className={cx('absolute top-0 h-0.5 w-8 rounded-full bg-volt', !active && 'opacity-0')}
                 />
                 <tab.icon size={22} strokeWidth={active ? 2.4 : 2} aria-hidden />
-                <span className="text-[0.6875rem] leading-none font-semibold">{tab.label}</span>
+                <span className="text-xs leading-none font-semibold">{tab.label}</span>
               </Link>
             </li>
           )

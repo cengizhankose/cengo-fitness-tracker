@@ -73,7 +73,6 @@ export function TodayTraining({ today, day, recovery }: TodayTrainingProps) {
       <Card
         title={sessionById(active.planSessionId)?.title ?? 'Serbest antrenman'}
         aside={<Badge tone="accent">Sürüyor</Badge>}
-        tone="accent"
       >
         <div className="flex flex-col gap-4">
           <ProgressBar label="Hareket" value={progress.done} max={progress.total} />
@@ -92,7 +91,6 @@ export function TodayTraining({ today, day, recovery }: TodayTrainingProps) {
             Yapıldı
           </Badge>
         }
-        tone="success"
         flush
         footer={
           <Button variant="secondary" fullWidth icon={Plus} onClick={openPicker}>
@@ -183,7 +181,6 @@ function StartCard({ session, recovery, onStart, onPick }: StartCardProps) {
     <Card
       title={session.title}
       aside={`${session.durationMin} dk · ${exercises.length} hareket`}
-      tone="accent"
     >
       <div className="flex flex-col gap-4">
         <ul className="flex flex-col gap-2" aria-label="Bugünün hedefleri">
@@ -239,7 +236,6 @@ function RunCard({ block, date, done, onAdd }: RunCardProps) {
           </Badge>
         ) : undefined
       }
-      tone="run"
     >
       <div className="flex flex-col gap-4">
         {target && <Stat label="Hedef" value={target} size="lg" />}

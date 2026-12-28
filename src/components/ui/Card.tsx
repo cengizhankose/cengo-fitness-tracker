@@ -1,15 +1,11 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
-import { TONE_FILL } from './tones'
-import type { Tone } from './tones'
 
 export interface CardProps {
   title?: ReactNode
   /** Right side of the header row (badge, value, small link). */
   aside?: ReactNode
   footer?: ReactNode
-  /** Coloured accent stripe on the left edge. */
-  tone?: Tone
   /** Drops body padding and divides children with hairlines — for ListRow lists. */
   flush?: boolean
   /** Element for the card. Default 'section'. */
@@ -20,12 +16,11 @@ export interface CardProps {
   children?: ReactNode
 }
 
-/** Surface block with optional header (title + aside), footer and tone stripe. */
+/** Borderless surface block with optional header (title + aside) and footer. Never nest cards. */
 export function Card({
   title,
   aside,
   footer,
-  tone,
   flush = false,
   as: Tag = 'section',
   titleAs: Title = 'h2',
@@ -34,8 +29,7 @@ export function Card({
 }: CardProps) {
   const hasHeader = title != null || aside != null
   return (
-    <Tag className={cx('relative overflow-hidden rounded-lg border border-border bg-card', className)}>
-      {tone && <span aria-hidden className={cx('absolute inset-y-0 left-0 w-1', TONE_FILL[tone])} />}
+    <Tag className={cx('overflow-hidden rounded-lg bg-card', className)}>
       {hasHeader && (
         <div className="flex min-h-6 items-center justify-between gap-3 px-4 pt-4 last:pb-4">
           {title != null && <Title className="min-w-0 text-base font-semibold">{title}</Title>}

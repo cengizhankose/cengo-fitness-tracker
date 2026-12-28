@@ -10,12 +10,12 @@ export interface ProgressBarProps {
   label: string
   /** Right-side text; default "value/max". */
   valueText?: ReactNode
-  /** Default 'accent'. */
+  /** Default 'neutral'. Use 'success' once the target is reached; volt is for actions only. */
   tone?: Tone
 }
 
 /** Labelled horizontal progress bar (role="progressbar"). */
-export function ProgressBar({ value, max, label, valueText, tone = 'accent' }: ProgressBarProps) {
+export function ProgressBar({ value, max, label, valueText, tone = 'neutral' }: ProgressBarProps) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0
   const text = valueText ?? `${value}/${max}`
   return (
