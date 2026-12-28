@@ -16,9 +16,10 @@ at RPE ≤ 7.
 
 Tab bar: **Bugün** `/` · **Plan** `/plan` · **Hareketler** `/exercises` · **Geçmiş** `/history` ·
 **İlerleme** `/progress`. **Ayarlar** `/settings` via the gear on Bugün. Also `/nutrition`,
-`/exercises/:name` and the full-screen workout flow `/session`. Every logged set starts a rest
-countdown in the session footer (2:00 after a working set, 1:00 after a warmup; −15 / +15, Atla),
-which beeps at zero and closes itself.
+`/exercises/:name` and the full-screen workout flow `/session`: one exercise at a time, save always
+in the footer, the rest countdown (2:00, 1:00 after a warmup; −15 / +15, Atla) takes the footer's
+place after a set and beeps at zero. Superset members follow each other without rest; the rest
+starts when the round is complete.
 
 ## Data
 
@@ -36,7 +37,7 @@ which beeps at zero and closes itself.
 ## Stack
 
 Vite 7 · React 19 · TypeScript (strict) · Tailwind v4 · zustand · React Router 7 · recharts
-(İlerleme only) · lucide-react · vite-plugin-pwa · idb-keyval · Convex client · vitest.
+(İlerleme and exercise detail only) · lucide-react · vite-plugin-pwa · idb-keyval · Convex client · vitest.
 
 ## Scripts
 

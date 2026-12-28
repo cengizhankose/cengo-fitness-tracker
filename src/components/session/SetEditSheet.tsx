@@ -30,7 +30,9 @@ export function SetEditSheet({ exerciseName, number, set, unit, stepKg, onSave, 
     <Sheet
       open
       onClose={onClose}
-      title={`${exerciseName} · Set ${number}`}
+      // The exercise name wraps; "· Set 1" stays together.
+      title={`${exerciseName} ·\u00a0Set\u00a0${number}`}
+      wrapTitle
       footer={
         <div className="grid grid-cols-2 gap-2">
           <Button variant="danger" size="lg" icon={Trash2} onClick={onDelete}>

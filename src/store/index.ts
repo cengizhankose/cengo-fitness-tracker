@@ -128,7 +128,7 @@ export interface AppState {
   /**
    * Corrects a logged entry. Bumps `updatedAt` and re-evaluates the automatic workout tick
    * for the old and the new date. An empty `sets` removes the entry. Returns false when no
-   * entry has that id.
+   * entry has that id, or when it asks to move an entry of the running session to another date.
    */
   updateStrengthEntry: (id: string, patch: StrengthEntryPatch) => boolean
   removeStrengthEntry: (id: string) => void
@@ -158,9 +158,10 @@ export interface AppState {
   upsertSessionSets: (input: SessionSetsInput) => string | undefined
   /**
    * Starts (or restarts) the running session's rest countdown, remembering the set that started
-   * it when given. No-op without a session.
+   * it when given. `startedAtMs` (default now) lets a corrected set keep its original save time.
+   * No-op without a session.
    */
-  startRest: (seconds: number, setRef?: SavedSetRef) => void
+  startRest: (seconds: number, setRef?: SavedSetRef, startedAtMs?: number) => void
   /** Moves the end of the running rest by `seconds` (negative shortens), never before now. */
   adjustRest: (seconds: number) => void
   /** Ends the rest countdown early. */
@@ -170,7 +171,6 @@ export interface AppState {
    * logged any set leaves a FinishedSession record (its summary survives a reload).
    */
   finishSession: () => boolean
-  discardSession: () => void
   resetAll: () => void
 }
 
@@ -290,6 +290,9 @@ export const useStore = create<AppState>()(
       updateStrengthEntry: (id, patch) => {
         const prev = get().strengthLog.find((x) => x.id === id)
         if (!prev) return false
+        // A running session writes to its own date; moving its entry would split it from new sets.
+        const running = prev.sessionId !== undefined && prev.sessionId === get().activeSession?.id
+        if (patch.date && patch.date !== prev.date && running) return false
         if (patch.sets !== undefined && patch.sets.length === 0) {
           get().removeStrengthEntry(id)
           return true
@@ -314,10 +317,7 @@ export const useStore = create<AppState>()(
             if (!hasWorkoutOn(prev.date, strengthLog, s.runLog)) {
               checklist = untickWorkout(checklist, prev.date)
             }
-            // Sets of the running session only count once finishSession says so.
-            const inRunningSession =
-              next.sessionId !== undefined && next.sessionId === s.activeSession?.id
-            if (!inRunningSession) checklist = tickWorkout(checklist, next.date)
+            checklist = tickWorkout(checklist, next.date)
           }
           return { strengthLog, checklist }
         })
@@ -409,11 +409,11 @@ export const useStore = create<AppState>()(
           }
         }),
 
-      startRest: (seconds, setRef) =>
+      startRest: (seconds, setRef, startedAtMs) =>
         set((s) => {
           const cur = s.activeSession
           if (!cur) return {}
-          const now = Date.now()
+          const now = startedAtMs ?? Date.now()
           const rest = {
             startedAt: new Date(now).toISOString(),
             endsAt: new Date(now + seconds * 1000).toISOString(),
@@ -466,24 +466,22 @@ export const useStore = create<AppState>()(
         return completed
       },
 
-      /** Abandons the session cursor. Sets already written to the log are kept. */
-      discardSession: () => set(() => ({ activeSession: undefined })),
-
       /**
-       * Idempotent per (sessionId, exerciseName): replaces that entry's sets, or creates
-       * the entry. An empty `sets` removes it. Entries without a sessionId (ad-hoc ones)
-       * are never matched, so they can't be overwritten from a session.
+       * Idempotent per (sessionId, exerciseName, date): replaces that entry's sets, or creates
+       * the entry. An entry of the session that sits on another date (moved there before moves
+       * were refused) is never matched, so new sets stay on the session's day. An empty `sets`
+       * removes it. Entries without a sessionId (ad-hoc ones) are never matched, so they can't be
+       * overwritten from a session.
        *
        * A write while the running session is lightened marks the entry `lightened`. Once the
        * session is back to normal, a write that adds a set to such an entry marks it
        * `lightened: false` (it now holds normal work); a correction or removal keeps the mark.
        *
-       * Deliberately does NOT touch the checklist — completion is finishSession's job alone,
-       * so a workout you started but walked away from never reads as done.
+       * Deliberately does NOT touch the checklist — completion is finishSession's job alone.
        */
       upsertSessionSets: ({ sessionId, date, exerciseName, sets, progressionNote }) => {
         const existing = get().strengthLog.find(
-          (e) => e.sessionId === sessionId && e.exerciseName === exerciseName,
+          (e) => e.sessionId === sessionId && e.exerciseName === exerciseName && e.date === date,
         )
 
         if (sets.length === 0) {

@@ -12,6 +12,7 @@ import { plan, sessionById, sessionExercises } from '@/lib/plan'
 import { useStore } from '@/store'
 import { useGarminDailyStore } from '@/store/garminDaily'
 import { useRecoveryOverrideStore } from '@/store/recoveryOverride'
+import { useDraftEdits } from '@/components/session/editorDraft'
 import { useToast } from '@/store/toast'
 import type { GarminDaily } from '@/types/garminDaily'
 import type { SessionId } from '@/types/plan'
@@ -89,7 +90,14 @@ async function openList(user: UserEvent) {
   return screen.getByRole('dialog', { name: 'Liste' })
 }
 
-afterEach(() => useRecoveryOverrideStore.getState().clear())
+/** The correction sheet, titled "<exercise> · Set <n>" (its spaces may be non-breaking). */
+const editSheet = (title: string) =>
+  screen.getByRole('dialog', { name: (name) => name.replace(/\s/g, ' ') === title })
+
+afterEach(() => {
+  useRecoveryOverrideStore.getState().clear()
+  useDraftEdits.setState({ sessionId: undefined, byExercise: {} })
+})
 
 describe('SessionScreen without a running session', () => {
   it('shows the session picker inline and starts the chosen plan session', async () => {
@@ -311,7 +319,7 @@ describe('correcting a saved set', () => {
     expect(draft).not.toBe('10')
 
     await tap('Düzelt')
-    const sheet = screen.getByRole('dialog', { name: 'Rope Pushdown · Set 1' })
+    const sheet = editSheet('Rope Pushdown · Set 1')
     await advance(121_000)
     // Time is up: the footer is back to "Seti kaydet", the sheet and the draft stay.
     expect(timer()).not.toBeInTheDocument()
@@ -335,7 +343,7 @@ describe('correcting a saved set', () => {
     await save()
     expect(exerciseHeading()).toHaveTextContent('Incline Dumbbell Press')
     await tap('Düzelt')
-    const sheet = screen.getByRole('dialog', { name: 'Bench Press · Set 1' })
+    const sheet = editSheet('Bench Press · Set 1')
     await user.click(within(sheet).getByRole('checkbox', { name: /Isınma seti/ }))
     await user.click(within(sheet).getByRole('button', { name: 'Kaydet' }))
     expect(sessionSets(id, 'Bench Press')).toEqual([expect.objectContaining({ kind: 'warmup' })])
@@ -404,7 +412,7 @@ describe('rest timer', () => {
     renderApp()
     expect(timer()).toHaveTextContent('0:30')
     await tap('Düzelt')
-    expect(screen.getByRole('dialog', { name: 'Bench Press · Set 1' })).toBeInTheDocument()
+    expect(editSheet('Bench Press · Set 1')).toBeInTheDocument()
   })
 })
 
@@ -491,27 +499,44 @@ describe('leaving and finishing', () => {
     renderApp()
 
     await user.click(button('Seanstan çık'))
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Seansı bitir' }))
+    const dialog = screen.getByRole('dialog', { name: 'Seansı bitir?' })
+    expect(dialog).toHaveTextContent('Henüz set yok. Bitirince seans kapanır, antrenman sayılmaz.')
+    await user.click(within(dialog).getByRole('button', { name: 'Seansı bitir' }))
 
     expect(s().activeSession).toBeUndefined()
     expect(s().finishedSessions).toBeUndefined()
-    expect(lastToast()).toBe('Kayıt yok, seans kapatıldı')
+    expect(lastToast()).toBe('Set yok, seans kapatıldı. Antrenman sayılmadı.')
     expect(screen.getByText('Bugün ekranı')).toBeInTheDocument()
   })
 
-  it('leaves without finishing and keeps its sets', async () => {
+  it('"Ara ver" goes to Bugün with the session still running and nothing lost', async () => {
     const { user, tap, save } = setup()
     const id = startPush()
     renderApp()
 
     await save()
     await tap('Seanstan çık')
-    await user.click(button('Bitirmeden çık'))
+    const dialog = screen.getByRole('dialog', { name: 'Seansı bitir?' })
+    expect(dialog).toHaveTextContent('Planda 7 set kaldı. Kaydettiğin setler antrenman sayılır.')
+    expect(within(dialog).queryByRole('button', { name: /Bitirmeden/ })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Ara ver, seans sürsün' }))
 
-    expect(s().activeSession).toBeUndefined()
+    expect(screen.getByText('Bugün ekranı')).toBeInTheDocument()
+    expect(s().activeSession?.id).toBe(id)
     expect(sessionSets(id, 'Bench Press')).toHaveLength(1)
-    expect(s().checklist[DATE]?.items.completedWorkout).not.toBe(true)
-    expect(lastToast()).toBe('Seans bırakıldı, kayıtlar kalır')
+  })
+
+  it('warmups only: the exit dialog says they stay and do not count', async () => {
+    const { user, tap, save } = setup()
+    startPush()
+    renderApp()
+
+    await user.click(screen.getByRole('checkbox', { name: /Isınma seti/ }))
+    await save()
+    await tap('Seanstan çık')
+    expect(screen.getByRole('dialog', { name: 'Seansı bitir?' })).toHaveTextContent(
+      'Isınma setleri kalır. Antrenman sayılmaz.',
+    )
   })
 })
 
@@ -598,10 +623,10 @@ describe('records', () => {
     // Prefilled 42,5 × 12 after 40 × 12 last time: heavier and a better e1RM.
     await save()
     expect(within(screen.getByRole('region', { name: 'Dinlenme' })).getByText('Rekor · Ağırlık, e1RM')).toBeInTheDocument()
-    expect(screen.getByText(/· Rekor · Ağırlık, e1RM$/)).toHaveAttribute('aria-live', 'polite')
+    expect(screen.getByText(/· Rekor · Ağırlık, e1RM\. Sırada: /)).toHaveAttribute('aria-live', 'polite')
 
     await tap('Düzelt')
-    const editor = screen.getByRole('dialog', { name: 'Machine Chest Press · Set 1' })
+    const editor = editSheet('Machine Chest Press · Set 1')
     await user.click(within(editor).getByRole('button', { name: 'Ağırlık azalt' }))
     await user.click(within(editor).getByRole('button', { name: 'Kaydet' }))
     // 40 × 12 only equals last time: no record.
@@ -716,5 +741,265 @@ describe('recovery-adjusted session', () => {
     expect(sessionSets(id, 'Bench Press')).toEqual([expect.objectContaining({ weightKg: 70, reps: 5 })])
     // The next exercise targets its normal load again.
     expect(screen.getByLabelText('Ağırlık')).toHaveValue('30')
+  })
+})
+
+describe('a tap that closes a sheet never reaches the footer under it', () => {
+  /** Kaydet in the correction sheet, then at once a second tap where the footer now shows. */
+  async function saveCorrectionThenTap(user: UserEvent, footerButton: string) {
+    const sheet = screen.getByRole('dialog')
+    await user.click(within(sheet).getByRole('button', { name: 'Tekrar azalt' }))
+    await user.click(within(sheet).getByRole('button', { name: 'Kaydet' }))
+    await user.click(button(footerButton))
+  }
+
+  it('next save: Düzelt → Kaydet, second tap on "Seti kaydet" saves nothing', async () => {
+    const { user, tap, save } = setup()
+    const id = startPush()
+    s().setSessionIndex(idx('Lateral Raise'))
+    renderApp()
+
+    await save()
+    await tap('Düzelt')
+    await saveCorrectionThenTap(user, 'Seti kaydet')
+    expect(sessionSets(id, 'Lateral Raise')).toEqual([expect.objectContaining({ reps: 14 })])
+    expect(sessionSets(id, 'Rope Pushdown')).toHaveLength(0)
+
+    // Same for a sheet closed with its own close button.
+    await advance(TAP_GUARD_MS)
+    await user.click(button('Liste'))
+    await user.click(within(screen.getByRole('dialog', { name: 'Liste' })).getByRole('button', { name: 'Kapat' }))
+    await user.click(button('Seti kaydet'))
+    expect(sessionSets(id, 'Rope Pushdown')).toHaveLength(0)
+  })
+
+  it('Atla: Düzelt → Kaydet during rest, second tap on "Atla" keeps the rest', async () => {
+    const { user, tap, save } = setup()
+    startPush()
+    renderApp()
+
+    await save()
+    await tap('Düzelt')
+    await saveCorrectionThenTap(user, 'Atla')
+    expect(timer()).toBeInTheDocument()
+    expect(s().activeSession?.rest).toBeDefined()
+  })
+
+  it('finish: Düzelt → Kaydet on the complete footer, second tap on "Seansı bitir" does not finish', async () => {
+    const { user, tap, save } = setup()
+    const id = startPush()
+    for (const ex of sessionExercises(sessionById('push')!)) {
+      if (ex.name === 'Machine Chest Press') continue
+      s().upsertSessionSets({
+        sessionId: id,
+        date: DATE,
+        exerciseName: ex.name,
+        sets: Array.from({ length: ex.sets }, () => ({ weightKg: 20, reps: 10, kind: 'working' as const })),
+      })
+    }
+    s().setSessionIndex(idx('Machine Chest Press'))
+    renderApp()
+
+    await save()
+    await tap('Düzelt')
+    await saveCorrectionThenTap(user, 'Seansı bitir')
+    expect(s().activeSession?.id).toBe(id)
+  })
+})
+
+describe('new sets stay on the session day', () => {
+  it('appends to an entry on the session date, never to one moved to another day', async () => {
+    const { save } = setup()
+    const id = startPush()
+    useStore.setState({
+      strengthLog: [
+        {
+          id: 'moved',
+          date: '2026-11-16',
+          exerciseName: 'Bench Press',
+          sessionId: id,
+          sets: [{ id: 'old', weightKg: 80, reps: 5, kind: 'warmup' }],
+          createdAt: '2026-11-17T06:00:00.000Z',
+        },
+      ],
+    })
+    renderApp()
+
+    await save()
+    const entries = s().strengthLog.filter((e) => e.sessionId === id && e.exerciseName === 'Bench Press')
+    expect(entries.find((e) => e.id === 'moved')?.sets).toHaveLength(1)
+    expect(entries.find((e) => e.date === DATE)?.sets).toEqual([expect.objectContaining({ kind: 'working' })])
+  })
+})
+
+describe('drafts', () => {
+  it('survive a trip to "Geçmişi gör" and back', async () => {
+    const { user } = setup()
+    startPush()
+    const { unmount } = renderApp()
+
+    await user.click(button('Ağırlık artır'))
+    await user.click(screen.getByRole('radio', { name: 'RPE 8, orta' }))
+    await user.click(screen.getByRole('link', { name: 'Geçmişi gör' }))
+    expect(screen.getByText('Hareket detayı')).toBeInTheDocument()
+
+    unmount()
+    renderApp()
+    expect(screen.getByLabelText('Ağırlık')).toHaveValue('82,5')
+    expect(screen.getByRole('radio', { name: 'RPE 8, orta' })).toBeChecked()
+  })
+
+  it('"Normal plana dön" keeps warmup, reps and RPE, and moves only an untouched weight', async () => {
+    const { user, tap } = setup()
+    s().startSession(DATE, 'push', PUSH, { level: 'light', reasons: ['HRV 48 ms, normalin 63'] })
+    renderApp()
+
+    await user.click(screen.getByRole('checkbox', { name: /Isınma seti/ }))
+    await user.click(button('Tekrar azalt'))
+    await user.click(screen.getByRole('radio', { name: 'RPE 8, orta' }))
+    // Warmup of the light 70 kg.
+    expect(screen.getByLabelText('Ağırlık')).toHaveValue('42,5')
+
+    await tap('Normal plana dön')
+    expect(screen.getByRole('checkbox', { name: /Isınma seti/ })).toBeChecked()
+    expect(screen.getByLabelText('Tekrar')).toHaveValue('4')
+    expect(screen.getByRole('radio', { name: 'RPE 8, orta' })).toBeChecked()
+    // Warmup of the normal 80 kg.
+    expect(screen.getByLabelText('Ağırlık')).toHaveValue('47,5')
+  })
+
+  it('a weight he set himself stays when the plan goes back to normal', async () => {
+    const { user, tap } = setup()
+    s().startSession(DATE, 'push', PUSH, { level: 'light', reasons: ['HRV 48 ms, normalin 63'] })
+    renderApp()
+
+    await user.click(button('Ağırlık artır'))
+    expect(screen.getByLabelText('Ağırlık')).toHaveValue('72,5')
+    await tap('Normal plana dön')
+    expect(screen.getByLabelText('Ağırlık')).toHaveValue('72,5')
+  })
+})
+
+describe('correcting the last save redoes what followed it', () => {
+  it('a warmup made working moves on to the next member without a rest', async () => {
+    const { user, tap, save } = setup()
+    startPush()
+    s().setSessionIndex(idx('Lateral Raise'))
+    renderApp()
+
+    await user.click(screen.getByRole('checkbox', { name: /Isınma seti/ }))
+    await save()
+    expect(timer()).toHaveTextContent('1:00')
+    expect(exerciseHeading()).toHaveTextContent('Lateral Raise')
+
+    await tap('Düzelt')
+    const sheet = screen.getByRole('dialog')
+    await user.click(within(sheet).getByRole('checkbox', { name: /Isınma seti/ }))
+    await user.click(within(sheet).getByRole('button', { name: 'Kaydet' }))
+
+    expect(timer()).not.toBeInTheDocument()
+    expect(exerciseHeading()).toHaveTextContent('Rope Pushdown')
+    expect(button('Düzelt')).toBeInTheDocument()
+  })
+
+  it('a working set made warmup rests from its original save time and stays', async () => {
+    const { user, tap, save } = setup()
+    startPush()
+    renderApp()
+
+    await save()
+    await advance(20_000)
+    await tap('Düzelt')
+    const sheet = screen.getByRole('dialog')
+    await user.click(within(sheet).getByRole('checkbox', { name: /Isınma seti/ }))
+    await user.click(within(sheet).getByRole('button', { name: 'Kaydet' }))
+
+    expect(exerciseHeading()).toHaveTextContent('Bench Press')
+    // One minute from the save; 20 s and the quiet window are already gone.
+    expect(timer()).toHaveTextContent(/^0:(39|40)$/)
+  })
+
+  it('deleting the set that started the rest ends the rest and its line', async () => {
+    const { user, tap, save } = setup()
+    const id = startPush()
+    renderApp()
+
+    await save()
+    await tap('Düzelt')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sil' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Set silinsin mi?' })).getByRole('button', { name: 'Sil' }))
+
+    expect(sessionSets(id, 'Bench Press')).toHaveLength(0)
+    expect(timer()).not.toBeInTheDocument()
+    expect(s().activeSession?.rest).toBeUndefined()
+    expect(screen.queryByRole('button', { name: 'Düzelt' })).not.toBeInTheDocument()
+    expect(exerciseHeading()).toHaveTextContent('Bench Press')
+  })
+})
+
+describe('focus and announcements', () => {
+  it('names the next lift and position, and moves focus to the rest when the footer changes', async () => {
+    const { user, save } = setup()
+    startPush()
+    s().setSessionIndex(idx('Lateral Raise'))
+    renderApp()
+
+    await save()
+    expect(
+      screen.getByText(/^Kaydedildi · Lateral Raise · 1\. set .*\. Sırada: Rope Pushdown · Tur 1\/2 · Hareket 2\/2$/),
+    ).toBeInTheDocument()
+    // The save button stayed: focus stays on it.
+    expect(button('Seti kaydet')).toHaveFocus()
+
+    await save()
+    expect(screen.getByRole('region', { name: 'Dinlenme' })).toHaveFocus()
+    await advance(TAP_GUARD_MS)
+    await user.click(button('Atla'))
+    expect(exerciseHeading()).toHaveFocus()
+  })
+})
+
+describe('progress and header', () => {
+  it('counts planned exercises and names added ones apart; long titles wrap', () => {
+    startPush()
+    s().addSessionExercise('Squat')
+    renderApp()
+
+    expect(screen.getByText('0/6 hareket · +1 ek hareket')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveClass('truncate')
+  })
+
+  it('a free session has no denominator', () => {
+    s().startSession(DATE, 'free', ['Bench Press'])
+    renderApp()
+    expect(screen.getByText('0 hareket')).toBeInTheDocument()
+  })
+})
+
+describe('summary duration', () => {
+  it('a session under a minute reads "1 dk\'dan az", not 0', () => {
+    useStore.setState({
+      strengthLog: [
+        {
+          id: 'n1',
+          date: DATE,
+          exerciseName: 'Bench Press',
+          sets: [{ weightKg: 80, reps: 5, kind: 'working' }],
+          sessionId: 'quick',
+          createdAt: `${DATE}T06:00:10.000Z`,
+        },
+      ],
+      finishedSessions: {
+        quick: {
+          id: 'quick',
+          date: DATE,
+          planSessionId: 'push',
+          startedAt: `${DATE}T06:00:00.000Z`,
+          finishedAt: `${DATE}T06:00:30.000Z`,
+        },
+      },
+    })
+    renderApp('/session/summary/quick')
+    expect(screen.getByText('Süre').parentElement).toHaveTextContent("1 dk'dan az")
   })
 })

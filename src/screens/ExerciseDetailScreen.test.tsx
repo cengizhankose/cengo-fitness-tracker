@@ -115,6 +115,35 @@ describe('ExerciseDetailScreen', () => {
     expect(target.getByText('Toparlanma düşük, bugün %10 hafif.')).toBeInTheDocument()
   })
 
+  it("does not let a set of the running session raise that session's own target", () => {
+    const running: StrengthLogEntry = {
+      id: 's1',
+      date: '2026-11-17',
+      exerciseName: 'Incline Dumbbell Press',
+      sets: [{ id: 'k1', weightKg: 30, reps: 8, rpe: 6, kind: 'working' }],
+      sessionId: 'session-1',
+      createdAt: '2026-11-17T06:10:00.000Z',
+    }
+    useStore.setState({
+      strengthLog: [...realStrengthLog(), running],
+      activeSession: {
+        id: 'session-1',
+        date: '2026-11-17',
+        planSessionId: 'push',
+        exerciseNames: ['Bench Press', 'Incline Dumbbell Press'],
+        currentIndex: 1,
+        startedAt: '2026-11-17T06:00:00.000Z',
+      },
+    })
+    renderDetail('Incline Dumbbell Press')
+    const target = card('Sıradaki hedef')
+    expect(target.getByText('Push · Sürüyor')).toBeInTheDocument()
+    expect(target.getByText('30 kg')).toBeInTheDocument()
+    expect(target.getByText(/^Aynı yükle devam/)).toBeInTheDocument()
+    // History and the last set still include it.
+    expect(screen.getByText('Son · 17 Kas').parentElement).toHaveTextContent('30kg × 8RPE 6')
+  })
+
   it('holds the load when the target reps were missed', () => {
     renderDetail('Incline Dumbbell Press')
     const target = card('Sıradaki hedef')

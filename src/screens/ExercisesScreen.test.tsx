@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { realStrengthLog } from '@/components/exercise/__fixtures__/realStrengthLog'
@@ -21,7 +21,7 @@ const queryRow = (name: string) => screen.queryByRole('link', { name: new RegExp
 
 describe('ExercisesScreen', () => {
   beforeEach(() => {
-    useStore.setState({ strengthLog: realStrengthLog() })
+    useStore.setState({ strengthLog: realStrengthLog(), activeSession: undefined })
     useGarminDailyStore.setState({ days: {} })
   })
 
@@ -108,6 +108,36 @@ describe('ExercisesScreen', () => {
     expect(row('Face Pull')).toHaveTextContent('%10 hafif')
     expect(row('Incline Dumbbell Press')).toHaveTextContent(/^Incline Dumbbell Press30 kg × 7 · RPE 8 · 16 Kas$/)
     for (const word of ['yeni', 'aynı', 'düştü', 'arttı']) expect(screen.queryByText(word)).toBeNull()
+  })
+
+  it("does not badge a raise from the running session's own sets", () => {
+    useStore.setState({
+      strengthLog: [
+        ...realStrengthLog(),
+        {
+          id: 's1',
+          date: '2026-11-17',
+          exerciseName: 'Incline Dumbbell Press',
+          sets: [{ weightKg: 30, reps: 8, rpe: 6 }],
+          sessionId: 'session-1',
+          createdAt: '2026-11-17T06:10:00.000Z',
+        },
+      ],
+      activeSession: {
+        id: 'session-1',
+        date: '2026-11-17',
+        planSessionId: 'push',
+        exerciseNames: ['Bench Press', 'Incline Dumbbell Press'],
+        currentIndex: 1,
+        startedAt: '2026-11-17T06:00:00.000Z',
+      },
+    })
+    renderList()
+    expect(row('Incline Dumbbell Press')).toHaveTextContent('30 kg × 8 · RPE 6 · 17 Kas')
+    expect(row('Incline Dumbbell Press')).not.toHaveTextContent('Artır')
+
+    act(() => useStore.setState({ activeSession: undefined }))
+    expect(row('Incline Dumbbell Press')).toHaveTextContent('Artır +2,5 kg')
   })
 
   it('without any log leads to Bugün', () => {

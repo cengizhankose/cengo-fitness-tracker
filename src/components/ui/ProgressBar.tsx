@@ -29,8 +29,8 @@ export function ProgressBar({ value, max, label, valueText, tone = 'neutral' }: 
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={max}
-        aria-valuenow={value}
-        aria-valuetext={typeof text === 'string' ? text : undefined}
+        aria-valuenow={Math.min(Math.max(value, 0), Math.max(max, 0))}
+        aria-valuetext={typeof text === 'string' ? text : `${value}/${max}`}
         className="h-2 overflow-hidden rounded-full bg-raised"
       >
         <div className={cx('h-full rounded-full transition-[width]', TONE_FILL[tone])} style={{ width: `${pct}%` }} />

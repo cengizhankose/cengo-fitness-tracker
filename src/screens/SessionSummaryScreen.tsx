@@ -1,13 +1,13 @@
 import { useMemo } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { CircleCheck, Home, Info, Trophy } from 'lucide-react'
-import { Badge, Button, Card, ListRow, Screen, Stat, StatGrid } from '@/components/ui'
+import { Badge, Button, Card, ListRow, Screen, Stat } from '@/components/ui'
 import { formatRecordValue } from '@/components/session/sessionModel'
 import { formatShortDate } from '@/lib/dates'
-import { formatNumber, kg } from '@/lib/format'
+import { kg } from '@/lib/format'
 import { sessionById } from '@/lib/plan'
 import { recordLabel } from '@/lib/records'
-import { sessionSummary } from '@/lib/sessionSummary'
+import { countRecords, formatVolume, sessionSummary } from '@/lib/sessionSummary'
 import type { SessionSummary } from '@/lib/sessionSummary'
 import { useStore } from '@/store'
 import { useStrengthLog } from '@/store/selectors'
@@ -49,6 +49,10 @@ export function SessionSummaryScreen() {
   const title = sessionTitle(summary.planSessionId)
   const counted = summary.workingSets > 0
   const versus = comparison(summary, title)
+  const durationMs =
+    summary.startedAt && summary.finishedAt ? Date.parse(summary.finishedAt) - Date.parse(summary.startedAt) : undefined
+  // A real but short session never reads as "0 dk".
+  const shortSession = durationMs !== undefined && durationMs > 0 && durationMs < 60_000
 
   return (
     <Screen
@@ -70,18 +74,29 @@ export function SessionSummaryScreen() {
       </p>
 
       <Card>
-        <StatGrid>
-          {summary.durationMin != null && <Stat label="Süre" value={summary.durationMin} unit="dk" />}
-          <Stat label="Çalışma seti" value={summary.workingSets} />
-          <div className="col-span-2">
-            <Stat label="Hacim" value={formatNumber(summary.volumeKg)} unit="kg" />
+        {/* One row when the three fit; otherwise the volume takes its own full-width row. */}
+        <div className="flex flex-wrap gap-x-6 gap-y-4">
+          {summary.durationMin != null && (
+            <div className="min-w-fit flex-1">
+              <Stat
+                label="Süre"
+                value={shortSession ? <span className="text-lg">1 dk'dan az</span> : summary.durationMin}
+                unit={shortSession ? undefined : 'dk'}
+              />
+            </div>
+          )}
+          <div className="min-w-fit flex-1">
+            <Stat label="Çalışma seti" value={summary.workingSets} />
           </div>
-        </StatGrid>
+          <div className="min-w-fit flex-1">
+            <Stat label="Hacim" value={formatVolume(summary.volumeKg)} unit="kg" />
+          </div>
+        </div>
         {versus && <p className="mt-4 text-sm text-text-muted tabular-nums">{versus}</p>}
       </Card>
 
       {summary.records.length > 0 && (
-        <Card title="Rekorlar" aside={<Badge tone="success" icon={Trophy}>{summary.records.length}</Badge>} flush>
+        <Card title="Rekorlar" aside={<Badge tone="success" icon={Trophy}>{countRecords(summary.records)}</Badge>} flush>
           {summary.records.map((r) => (
             <ListRow
               key={`${r.exerciseName}:${r.kind}`}

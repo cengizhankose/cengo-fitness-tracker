@@ -5,9 +5,9 @@
 import { formatActivityDistance, formatActivityDuration, isRunActivity } from '@/lib/activities'
 import { canonicalExerciseName, blocksForDate, sessionById } from '@/lib/plan'
 import { exerciseRecords, setKey } from '@/lib/records'
-import type { SetRecord } from '@/lib/records'
-import { planSessionOf } from '@/lib/sessionSummary'
-import { formatNumber, pace } from '@/lib/format'
+import type { RecordKind, SetRecord } from '@/lib/records'
+import { countRecords, formatVolume, planSessionOf } from '@/lib/sessionSummary'
+import { pace } from '@/lib/format'
 import { LOGGED_FALLBACK_TITLE, loggedTitle } from '@/components/today/todayModel'
 import type { TimelineDay } from '@/lib/timeline'
 import type { Activity } from '@/types/activities'
@@ -80,28 +80,30 @@ export interface StrengthTotals {
   workingSets: number
   /** Σ weight × reps of loaded working sets, kg. */
   volumeKg: number
-  /** Working sets that broke at least one record. */
+  /** Records broken, each exercise and record kind once (as on Seans özeti). */
   records: number
 }
 
 export function strengthTotals(day: TimelineDay, lookups: HistoryLookups): StrengthTotals {
   let workingSets = 0
   let volumeKg = 0
-  let records = 0
+  const hits: { exerciseName: string; kind: RecordKind }[] = []
   for (const ex of day.strength) {
     for (const s of ex.workingSets) {
       workingSets++
       if (ex.unit !== 'seconds') volumeKg += s.weightKg * s.reps
-      if (lookups.records.has(setKey(s.entryId, s.setIndex))) records++
+      for (const r of lookups.records.get(setKey(s.entryId, s.setIndex)) ?? []) {
+        hits.push({ exerciseName: ex.exerciseName, kind: r.kind })
+      }
     }
   }
-  return { workingSets, volumeKg: Math.round(volumeKg), records }
+  return { workingSets, volumeKg, records: countRecords(hits) }
 }
 
 /** "12 set · 3.450 kg · 2 rekor"; volume only when there was load. */
 export function formatTotals(t: StrengthTotals): string {
   const parts = [`${t.workingSets} set`]
-  if (t.volumeKg > 0) parts.push(`${formatNumber(t.volumeKg, 0)} kg`)
+  if (t.volumeKg > 0) parts.push(`${formatVolume(t.volumeKg)} kg`)
   if (t.records > 0) parts.push(`${t.records} rekor`)
   return parts.join(' · ')
 }

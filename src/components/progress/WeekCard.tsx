@@ -58,7 +58,7 @@ export function WeekCard({ sessions, lastWeekDone, regions }: WeekCardProps) {
                       aria-label={label}
                       aria-valuemin={0}
                       aria-valuemax={planned}
-                      aria-valuenow={done}
+                      aria-valuenow={Math.min(done, planned)}
                       aria-valuetext={regionValueText(week)}
                       className="h-1.5 overflow-hidden rounded-full bg-raised"
                     >

@@ -13,13 +13,15 @@ export interface SheetProps {
   footer?: ReactNode
   /** Element focused on open; default the sheet panel itself (no keyboard pop-up). */
   initialFocus?: RefObject<HTMLElement | null>
+  /** Lets a long title wrap instead of being cut (e.g. an exercise name it identifies). */
+  wrapTitle?: boolean
 }
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /** Bottom-sheet modal dialog: focus trap, Escape/backdrop close, body scroll lock, focus restore. */
-export function Sheet({ open, onClose, title, children, footer, initialFocus }: SheetProps) {
+export function Sheet({ open, onClose, title, children, footer, initialFocus, wrapTitle = false }: SheetProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -77,7 +79,10 @@ export function Sheet({ open, onClose, title, children, footer, initialFocus }: 
       >
         <div aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border-strong" />
         <div className="flex shrink-0 items-center gap-2 py-1 pr-2 pl-gutter">
-          <h2 id={titleId} className="min-w-0 flex-1 truncate text-lg font-semibold">
+          <h2
+            id={titleId}
+            className={`min-w-0 flex-1 text-lg font-semibold ${wrapTitle ? 'break-words' : 'truncate'}`}
+          >
             {title}
           </h2>
           <IconButton icon={X} aria-label="Kapat" onClick={onClose} />

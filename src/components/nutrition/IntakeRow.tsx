@@ -45,7 +45,7 @@ export function IntakeRow({ label, eaten, target, unit, kind, showLeft = true }:
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={target}
-        aria-valuenow={eaten == null ? undefined : Math.round(eaten)}
+        aria-valuenow={eaten == null ? undefined : Math.min(Math.max(Math.round(eaten), 0), target)}
         aria-valuetext={left ? `${valueText}, ${left.text}` : valueText}
         className="h-1.5 overflow-hidden rounded-full bg-raised"
       >

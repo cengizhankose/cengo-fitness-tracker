@@ -8,6 +8,7 @@ import { placementLabel, targetHint, targetLoad, targetPrescription } from './ex
 import type { PlanPlacement, UpcomingSession } from './exerciseView'
 
 export interface TargetCardProps {
+  /** From `targetSummary`: without the running session's own sets, so they never move the target. */
   summary: ExerciseSummary
   /** Plan sessions containing the exercise; empty for exercises outside the plan. */
   placements: readonly PlanPlacement[]

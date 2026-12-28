@@ -10,6 +10,7 @@ import {
   nextTarget,
   sessionProgress,
   setKind,
+  targetSummary,
   warmupWeight,
 } from '@/lib/exerciseStats'
 import { findPlanExercise, planExerciseNames, sessionById } from '@/lib/plan'
@@ -250,6 +251,22 @@ describe('lastWorkingSet', () => {
     expect(lastWorkingSet(log, 'Squat', { excludeSessionId: 'S1' })?.weightKg).toBe(100)
     expect(lastWorkingSet(log, 'Squat', { excludeSessionId: 'S2' })?.weightKg).toBe(60)
     expect(lastWorkingSet([], 'Squat')).toBeUndefined()
+  })
+})
+
+describe('targetSummary', () => {
+  it("leaves out the running session's own sets so they never move the target", () => {
+    const log = [
+      entry('Machine Chest Press', [{ weightKg: 40, reps: 12, rpe: 9 }], { date: '2026-11-11' }),
+      entry('Machine Chest Press', [{ weightKg: 40, reps: 12, rpe: 6 }], { date: '2026-11-18', sessionId: 'S1' }),
+    ]
+    const plan = findPlanExercise('Machine Chest Press')
+    // With the running session's easy set counted, the target would rise to 42,5 kg.
+    expect(nextTarget(plan, exerciseSummary(log, 'Machine Chest Press')).hint).toBe('increase')
+    const summary = targetSummary(log, 'Machine Chest Press', { excludeSessionId: 'S1' })
+    expect(summary.last?.date).toBe('2026-11-11')
+    expect(nextTarget(plan, summary)).toMatchObject({ hint: 'hold', weightKg: 40 })
+    expect(targetSummary(log, 'Machine Chest Press').last?.date).toBe('2026-11-18')
   })
 })
 

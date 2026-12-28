@@ -2,12 +2,48 @@
 // (plan order, supersets grouped unless split for this session, added exercises last) and where
 // the cursor goes after a set.
 
+import { sessionEntries, setKind } from '@/lib/exerciseStats'
 import { formatNumber, formatSet, kg } from '@/lib/format'
-import { sessionExercises } from '@/lib/plan'
+import { sessionById, sessionExercises } from '@/lib/plan'
 import { recordLabel } from '@/lib/records'
 import type { SetRecord } from '@/lib/records'
 import type { ExerciseUnit, PlanExercise, Session } from '@/types/plan'
-import type { SetKind, StrengthSet } from '@/types/userData'
+import type { ActiveSession, SetKind, StrengthLogEntry, StrengthSet } from '@/types/userData'
+
+/** How far the running session is, the same on Seans and Bugün. */
+export interface ActiveProgress {
+  /** Planned exercises whose sets are all done; in a free session, exercises with a working set. */
+  done: number
+  /** Planned exercises; undefined for a free session (no denominator). */
+  total?: number
+  /** Exercises added on the fly to a plan session. */
+  extra: number
+}
+
+export function activeSessionProgress(
+  active: ActiveSession,
+  strengthLog: readonly StrengthLogEntry[],
+): ActiveProgress {
+  const working = (name: string) =>
+    sessionEntries(strengthLog, active.id, name)
+      .flatMap((e) => e.sets)
+      .filter((s) => setKind(s) === 'working').length
+  const session = sessionById(active.planSessionId)
+  if (!session) return { done: active.exerciseNames.filter((n) => working(n) > 0).length, extra: 0 }
+  const planned = sessionExercises(session)
+  const plannedNames = new Set(planned.map((ex) => ex.name))
+  return {
+    done: planned.filter((ex) => working(ex.name) >= ex.sets).length,
+    total: planned.length,
+    extra: active.exerciseNames.filter((n) => !plannedNames.has(n)).length,
+  }
+}
+
+/** "1/7 hareket · +1 ek hareket", or "2 hareket" in a free session. */
+export function activeProgressText({ done, total, extra }: ActiveProgress): string {
+  if (total === undefined) return `${done} hareket`
+  return extra > 0 ? `${done}/${total} hareket · +${extra} ek hareket` : `${done}/${total} hareket`
+}
 
 /** One exercise of the running session. */
 export interface SessionExerciseRef {

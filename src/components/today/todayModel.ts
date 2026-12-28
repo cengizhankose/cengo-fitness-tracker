@@ -1,17 +1,16 @@
 // Small view-model helpers for the Bugün screen: which state the session block is in, target
-// labels, the run line, the active session's progress and what comes next. Data shaping itself
+// labels, the run line and what comes next. Data shaping itself
 // lives in the pure libs (plan, exerciseStats, week, weight); these only turn their results into
 // what the blocks display.
 
 import { addDays, formatShortDate } from '@/lib/dates'
 import { formatSet, kg } from '@/lib/format'
 import { blocksForDate, longRunTargetKm, plan, sessionById, sessionExercises } from '@/lib/plan'
-import { sessionEntries, setKind } from '@/lib/exerciseStats'
 import type { ExerciseDay, NextTarget } from '@/lib/exerciseStats'
 import { describeBlock } from '@/components/plan/blockText'
 import type { WeekDayOverview } from '@/lib/week'
 import type { ChecklistKey, DayBlock, RunBlock, Session } from '@/types/plan'
-import type { ActiveSession, FinishedSession, IsoDate, StrengthLogEntry } from '@/types/userData'
+import type { FinishedSession, IsoDate } from '@/types/userData'
 
 /** Whether a planned block already has a matching activity logged today. */
 export function doneToday(day: WeekDayOverview | undefined, block: DayBlock): boolean {
@@ -103,22 +102,6 @@ export const RUN_HR_RULE = `Nabız ${plan.runRule.hrEasyMax} altı; ${plan.runRu
 /** What a run block asks for on `date`: this week's long-run distance ("8 km", "12–14 km") or its duration. */
 export function runTargetLabel(block: RunBlock, date: IsoDate): string | undefined {
   return describeBlock(block, longRunTargetKm(date)).detail
-}
-
-/** Exercises of the running session with all target working sets logged, out of all listed. */
-export function activeSessionProgress(
-  active: ActiveSession,
-  strengthLog: readonly StrengthLogEntry[],
-): { done: number; total: number } {
-  const session = sessionById(active.planSessionId)
-  const targetSets = new Map(session ? sessionExercises(session).map((ex) => [ex.name, ex.sets]) : [])
-  const done = active.exerciseNames.filter((name) => {
-    const working = sessionEntries(strengthLog, active.id, name)
-      .flatMap((e) => e.sets)
-      .filter((s) => setKind(s) === 'working').length
-    return working >= (targetSets.get(name) ?? 1)
-  }).length
-  return { done, total: active.exerciseNames.length }
 }
 
 /** Title of the done card when nothing matches a plan session. */

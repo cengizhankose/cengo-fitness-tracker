@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { ChevronDown, Circle, CircleCheck, CircleDot, Flag, LogOut, Plus } from 'lucide-react'
+import { ChevronDown, Circle, CircleCheck, CircleDot, Flag, Plus } from 'lucide-react'
 import { Button, Sheet } from '@/components/ui'
 import { cx } from '@/components/ui/cx'
 import { setKind } from '@/lib/exerciseStats'
@@ -23,8 +23,6 @@ export interface SessionListSheetProps {
   onAdd: () => void
   /** "Seansı bitir": the screen confirms when the plan is not done yet. */
   onFinish: () => void
-  /** Leaves without finishing; the sets stay. */
-  onLeave: () => void
 }
 
 const workingOf = (sets: readonly StrengthSet[] | undefined) => sets?.filter((s) => setKind(s) === 'working') ?? []
@@ -44,7 +42,6 @@ export function SessionListSheet({
   onSplit,
   onAdd,
   onFinish,
-  onLeave,
 }: SessionListSheetProps) {
   const [rulesOpen, setRulesOpen] = useState(false)
   const rulesId = useId()
@@ -167,14 +164,9 @@ export function SessionListSheet({
           </ul>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <Button variant="secondary" icon={Flag} fullWidth onClick={onFinish}>
-            Seansı bitir
-          </Button>
-          <Button variant="ghost" icon={LogOut} fullWidth onClick={onLeave}>
-            Bitirmeden çık
-          </Button>
-        </div>
+        <Button variant="secondary" icon={Flag} fullWidth onClick={onFinish}>
+          Seansı bitir
+        </Button>
       </div>
     </Sheet>
   )

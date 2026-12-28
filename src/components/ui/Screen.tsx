@@ -11,7 +11,7 @@ export interface ScreenProps {
   subtitle?: ReactNode
   /** lg = 28 px, for the five tab screens. Default 'md' (22 px). */
   titleSize?: 'md' | 'lg'
-  /** Wrap a long title onto a second line instead of cutting it (exercise names). */
+  /** Wrap a long title (and subtitle) onto more lines instead of cutting it (exercise names). */
   wrapTitle?: boolean
   /**
    * Shows a back button. Goes back in in-app history when there is any, otherwise
@@ -84,7 +84,7 @@ export function Screen({
               {title}
             </h1>
             {subtitle != null && (
-              <p className="truncate text-sm text-text-muted">{subtitle}</p>
+              <p className={cx('text-sm text-text-muted', wrapTitle ? 'break-words' : 'truncate')}>{subtitle}</p>
             )}
           </div>
           {action != null && <div className="-mr-2 flex shrink-0 items-center gap-1">{action}</div>}

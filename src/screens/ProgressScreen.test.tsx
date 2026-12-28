@@ -265,7 +265,11 @@ describe('ProgressScreen — Bu hafta', () => {
     renderScreen()
 
     const card = within(section('Bu hafta'))
-    expect(card.getByRole('progressbar', { name: 'Biceps' })).toHaveAttribute('aria-valuetext', '12/11 set · 1 fazla')
+    const biceps = card.getByRole('progressbar', { name: 'Biceps' })
+    // The numeric value stays inside the range; the excess is in the text.
+    expect(biceps).toHaveAttribute('aria-valuenow', '11')
+    expect(biceps).toHaveAttribute('aria-valuemax', '11')
+    expect(biceps).toHaveAttribute('aria-valuetext', '12/11 set · 1 fazla')
     expect(card.getByText('Biceps').closest('li')).toHaveTextContent('12/11')
     expect(card.getByText('Diğer').closest('li')).toHaveTextContent('1 set · planda yok')
   })

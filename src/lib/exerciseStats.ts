@@ -275,6 +275,21 @@ export function lastWorkingSet(
   return exerciseHistory(log, name).find((d) => d.topSet)?.topSet
 }
 
+/**
+ * The summary a target is computed from: the log without one session's own entries (the
+ * running one), so a set logged now never raises or lowers its own target. History, stats
+ * and charts keep the full log via `exerciseSummary`.
+ */
+export function targetSummary(
+  strengthLog: readonly StrengthLogEntry[],
+  name: string,
+  { excludeSessionId }: WorkingSetOptions = {},
+): ExerciseSummary {
+  const log =
+    excludeSessionId == null ? strengthLog : strengthLog.filter((e) => e.sessionId !== excludeSessionId)
+  return exerciseSummary(log, name)
+}
+
 const WARMUP_FRACTION = 0.6
 const PLATE_STEP = 2.5
 

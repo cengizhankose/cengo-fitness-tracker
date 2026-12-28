@@ -69,7 +69,12 @@ export function RestTimerPanel({ rest, saved, next, guard, onExpire }: RestTimer
   }
 
   return (
-    <section aria-label="Dinlenme" className="flex flex-col gap-2">
+    <section
+      aria-label="Dinlenme"
+      tabIndex={-1}
+      data-session-focus="rest"
+      className="flex flex-col gap-2 focus-visible:outline-none"
+    >
       {saved}
       <div className="flex items-end gap-3">
         <p role="timer" aria-label="Kalan dinlenme" className="num text-num-xl tabular-nums">

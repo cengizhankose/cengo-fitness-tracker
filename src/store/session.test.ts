@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { useStore, SCHEMA_VERSION } from '@/store'
 import { setKind } from '@/lib/exerciseStats'
-import type { StrengthSet } from '@/types/userData'
+import type { StrengthLogEntry, StrengthSet } from '@/types/userData'
 
 const DATE = '2026-08-03'
 const NAMES = ['Bench', 'Row', 'Curl']
@@ -39,21 +39,6 @@ describe('session cursor', () => {
 
     s().setSessionIndex(-5)
     expect(s().activeSession?.currentIndex).toBe(0)
-  })
-
-  it('discardSession clears the cursor without touching logged sets', () => {
-    const id = s().startSession(DATE, 'pull', NAMES)
-    s().upsertSessionSets({
-      sessionId: id,
-      date: DATE,
-      exerciseName: 'Bench',
-      sets: [{ weightKg: 60, reps: 8, kind: 'working' }],
-    })
-
-    s().discardSession()
-
-    expect(s().activeSession).toBeUndefined()
-    expect(s().strengthLog).toHaveLength(1)
   })
 })
 
@@ -244,23 +229,11 @@ describe('workout completion', () => {
   })
 
   it('ignores sets belonging to a different session', () => {
-    const other = s().startSession(DATE, 'pull', NAMES)
-    logSet(other, 'Bench', 'working')
-    s().discardSession()
+    logSet('another-session', 'Bench', 'working')
 
     s().startSession(DATE, 'pull', NAMES)
     expect(s().finishSession()).toBe(false)
     expect(s().checklist[DATE]?.items.completedWorkout).toBeUndefined()
-  })
-
-  it('discardSession never completes the workout', () => {
-    const id = s().startSession(DATE, 'pull', NAMES)
-    logSet(id, 'Bench', 'working')
-
-    s().discardSession()
-
-    expect(s().checklist[DATE]?.items.completedWorkout).toBeUndefined()
-    expect(s().strengthLog).toHaveLength(1)
   })
 
   it('leaves a manual tick alone when the session does not qualify', () => {
@@ -391,8 +364,8 @@ describe('setSupersetSplit', () => {
 })
 
 describe('updateStrengthEntry inside a running session', () => {
-  it('moving an entry of the running session does not tick the new date', () => {
-    const NEW = '2026-08-04'
+  it('refuses to move an entry of the running session to another date', () => {
+    const NEW = '2026-08-02'
     const id = s().startSession(DATE, 'pull', NAMES)
     const entryId = s().upsertSessionSets({
       sessionId: id,
@@ -401,15 +374,40 @@ describe('updateStrengthEntry inside a running session', () => {
       sets: [{ weightKg: 60, reps: 8, kind: 'working' }],
     })
 
-    expect(s().updateStrengthEntry(entryId!, { date: NEW })).toBe(true)
+    expect(s().updateStrengthEntry(entryId!, { date: NEW })).toBe(false)
+    expect(s().strengthLog[0]?.date).toBe(DATE)
+    // Its sets can still be corrected.
+    expect(s().updateStrengthEntry(entryId!, { sets: [{ weightKg: 62.5, reps: 8, kind: 'working' }] })).toBe(true)
 
-    expect(s().strengthLog[0]?.date).toBe(NEW)
-    expect(s().checklist[NEW]?.items.completedWorkout).toBeUndefined()
-    expect(s().checklist[DATE]?.items.completedWorkout).toBeUndefined()
-
-    // finishSession still decides, and it ticks the session's own date.
+    // Once finished it is an ordinary entry again.
     expect(s().finishSession()).toBe(true)
-    expect(s().checklist[DATE]?.items.completedWorkout).toBe(true)
+    expect(s().updateStrengthEntry(entryId!, { date: NEW })).toBe(true)
+    expect(s().strengthLog[0]?.date).toBe(NEW)
+  })
+
+  it('new sets stay on the session date when an older entry of it sits on another day', () => {
+    const id = s().startSession(DATE, 'pull', NAMES)
+    const moved: StrengthLogEntry = {
+      id: 'moved',
+      date: '2026-08-02',
+      exerciseName: 'Bench',
+      sessionId: id,
+      sets: [{ id: 'a', weightKg: 60, reps: 8, kind: 'working' }],
+      createdAt: '2026-08-03T06:00:00.000Z',
+    }
+    useStore.setState({ strengthLog: [moved] })
+
+    s().upsertSessionSets({
+      sessionId: id,
+      date: DATE,
+      exerciseName: 'Bench',
+      sets: [{ weightKg: 62.5, reps: 8, kind: 'working' }],
+    })
+
+    expect(s().strengthLog.find((e) => e.id === 'moved')?.sets).toHaveLength(1)
+    const today = s().strengthLog.find((e) => e.date === DATE)
+    expect(today).toMatchObject({ sessionId: id, exerciseName: 'Bench' })
+    expect(today?.sets).toEqual([expect.objectContaining({ weightKg: 62.5 })])
   })
 })
 
@@ -423,7 +421,7 @@ describe('recovery-adjusted session', () => {
   it('stores the level decided at start, and a normal start stores none', () => {
     s().startSession(DATE, 'pull', NAMES, LIGHT)
     expect(s().activeSession?.recovery).toEqual(LIGHT)
-    s().discardSession()
+    s().finishSession()
     s().startSession(DATE, 'pull', NAMES)
     expect(s().activeSession).not.toHaveProperty('recovery')
   })
@@ -494,6 +492,16 @@ describe('rest timer', () => {
     s().startSession(DATE, 'pull', NAMES)
     s().startRest(60)
     expect(s().activeSession?.rest).not.toHaveProperty('setRef')
+  })
+
+  it('can run from an earlier save time', () => {
+    s().startSession(DATE, 'pull', NAMES)
+    const savedAt = Date.parse('2026-08-03T07:00:00.000Z')
+    s().startRest(60, undefined, savedAt)
+    expect(s().activeSession?.rest).toMatchObject({
+      startedAt: '2026-08-03T07:00:00.000Z',
+      endsAt: '2026-08-03T07:01:00.000Z',
+    })
   })
 })
 

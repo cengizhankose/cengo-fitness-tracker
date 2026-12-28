@@ -4,7 +4,7 @@ import { Button, Sheet } from '@/components/ui'
 import { useStartSession } from '@/components/session/useStartSession'
 import { formatActivityDuration } from '@/lib/activities'
 import { formatShortDate, toLocalISODate } from '@/lib/dates'
-import { exerciseSummary, nextTarget } from '@/lib/exerciseStats'
+import { nextTarget, targetSummary } from '@/lib/exerciseStats'
 import type { NextTarget } from '@/lib/exerciseStats'
 import { formatSet, formatSetsReps, kg } from '@/lib/format'
 import { sessionById, sessionExercises } from '@/lib/plan'
@@ -35,21 +35,24 @@ function targetText(target: NextTarget): string | undefined {
 function ExerciseRow({
   exercise,
   strengthLog,
+  excludeSessionId,
   level,
 }: {
   exercise: PlanExercise
   strengthLog: readonly StrengthLogEntry[]
+  /** The running session: its own sets never move the target or "last time". */
+  excludeSessionId?: string
   level?: RecoveryLevel
 }) {
   const nameId = useId()
   const { summary, target, reason } = useMemo(() => {
-    const stats = exerciseSummary(strengthLog, exercise.name)
+    const stats = targetSummary(strengthLog, exercise.name, { excludeSessionId })
     // The sheet's top line already explains recovery; per exercise keep only the reason the
     // normal plan would give (a plateau), which the recovery adjustment may have replaced.
     const planned = nextTarget(exercise, stats)
     const adjusted = level ? nextTarget(exercise, stats, { recovery: level }) : planned
     return { summary: stats, target: adjusted, reason: planned.reason }
-  }, [strengthLog, exercise, level])
+  }, [strengthLog, exercise, excludeSessionId, level])
   const top = summary.last?.topSet
   const goal = targetText(target)
   return (
@@ -158,7 +161,15 @@ export function SessionSheet({ sessionId, date, onClose }: SessionSheetProps) {
       <ol aria-label="Hareketler" className="mt-1 divide-y divide-border">
         {session.items.map((item, i) => {
           if (item.kind === 'single') {
-            return <ExerciseRow key={item.exercise.name} exercise={item.exercise} strengthLog={strengthLog} level={level} />
+            return (
+              <ExerciseRow
+                key={item.exercise.name}
+                exercise={item.exercise}
+                strengthLog={strengthLog}
+                excludeSessionId={active?.id}
+                level={level}
+              />
+            )
           }
           return (
             <li key={`superset-${i}`} className="py-3">
@@ -166,7 +177,13 @@ export function SessionSheet({ sessionId, date, onClose }: SessionSheetProps) {
               <p className="text-sm text-text-muted">Arka arkaya yap; dinlenme tur bitince.</p>
               <ol aria-label="Superset" className="mt-1 ml-1 divide-y divide-border border-l border-border-strong pl-3">
                 {item.exercises.map((exercise) => (
-                  <ExerciseRow key={exercise.name} exercise={exercise} strengthLog={strengthLog} level={level} />
+                  <ExerciseRow
+                    key={exercise.name}
+                    exercise={exercise}
+                    strengthLog={strengthLog}
+                    excludeSessionId={active?.id}
+                    level={level}
+                  />
                 ))}
               </ol>
             </li>

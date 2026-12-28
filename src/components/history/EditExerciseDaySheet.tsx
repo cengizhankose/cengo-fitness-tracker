@@ -60,6 +60,10 @@ export function EditExerciseDaySheet({ exerciseDay, onClose }: EditExerciseDaySh
   const updateStrengthEntry = useStore((s) => s.updateStrengthEntry)
   const removeStrengthEntry = useStore((s) => s.removeStrengthEntry)
   const pushToast = useToast((s) => s.push)
+  /** Sets of the running session stay on its day: new sets would not follow a moved entry. */
+  const inRunningSession = useStore((s) =>
+    s.strengthLog.some((e) => entryIds.includes(e.id) && e.sessionId !== undefined && e.sessionId === s.activeSession?.id),
+  )
 
   const [date, setDate] = useState(exerciseDay.date)
   const [rows, setRows] = useState<SetRow[]>(() =>
@@ -155,7 +159,14 @@ export function EditExerciseDaySheet({ exerciseDay, onClose }: EditExerciseDaySh
         }
       >
         <div className="flex flex-col gap-4">
-          <DateField label="Tarih" value={date} max={toLocalISODate()} onChange={setDate} />
+          <DateField
+            label="Tarih"
+            value={date}
+            max={toLocalISODate()}
+            onChange={setDate}
+            disabled={inRunningSession}
+            hint={inRunningSession ? 'Seans sürüyor; tarihi seans bitince değiştirebilirsin.' : undefined}
+          />
 
           {rows.map((row, i) => (
             <section

@@ -7,18 +7,19 @@ import { rowDecision } from '@/components/exercise/exerciseView'
 import { toLocalISODate } from '@/lib/dates'
 import { REGION_LABEL, filterGroups, groupExercises } from '@/lib/exerciseGroups'
 import type { RegionKey } from '@/lib/exerciseGroups'
-import { allExerciseSummaries, nextTarget } from '@/lib/exerciseStats'
+import { allExerciseSummaries, nextTarget, targetSummary } from '@/lib/exerciseStats'
 import { RECOVERY_EFFECT, readiness, sessionRecovery } from '@/lib/readiness'
 import { exerciseRecords, setKey } from '@/lib/records'
 import { useGarminDailyStore } from '@/store/garminDaily'
 import { useRecoveryOverrideStore } from '@/store/recoveryOverride'
-import { useStrengthLog } from '@/store/selectors'
+import { useActiveSession, useStrengthLog } from '@/store/selectors'
 
 type RegionFilter = RegionKey | 'all'
 
 /** Hareketler — find an exercise: search, region, grouped rows with the last set and a badge only when it matters. */
 export function ExercisesScreen() {
   const strengthLog = useStrengthLog()
+  const active = useActiveSession()
   const garminDays = useGarminDailyStore((s) => s.days)
   const normalChosenFor = useRecoveryOverrideStore((s) => s.date)
   const today = toLocalISODate()
@@ -38,11 +39,18 @@ export function ExercisesScreen() {
           const { last } = o.summary
           const records = last ? exerciseRecords(strengthLog, o.exerciseName) : undefined
           const recordOnLastDay = last?.workingSets.some((s) => records?.has(setKey(s.entryId, s.setIndex))) ?? false
-          const target = nextTarget(o.planExercise, o.summary, { recovery: recovery?.level })
+          // The target reads past the running session's own sets and, for its exercises, uses
+          // that session's recovery adjustment, as Seans does.
+          const running = active?.exerciseNames.includes(o.exerciseName) ? active : undefined
+          const forTarget = active
+            ? targetSummary(strengthLog, o.exerciseName, { excludeSessionId: active.id })
+            : o.summary
+          const level = running ? running.recovery?.level : recovery?.level
+          const target = nextTarget(o.planExercise, forTarget, { recovery: level })
           return [o.exerciseName, { overview: o, decision: rowDecision(target, recordOnLastDay) }] as const
         }),
       ),
-    [overviews, strengthLog, recovery?.level],
+    [overviews, strengthLog, recovery?.level, active],
   )
   const groups = useMemo(() => groupExercises(overviews.map((o) => o.exerciseName)), [overviews])
   const logged = useMemo(() => overviews.filter((o) => o.summary.trainingDays > 0).length, [overviews])

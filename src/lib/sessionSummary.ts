@@ -5,10 +5,26 @@ import { canonicalExerciseName, plan, sessionById, sessionExercises } from '@/li
 import { exerciseRecords, recordKinds, setKey } from '@/lib/records'
 import type { RecordKind } from '@/lib/records'
 import { exerciseUnit, setKind } from '@/lib/exerciseStats'
+import { formatNumber } from '@/lib/format'
 import type { ExerciseUnit } from '@/types/plan'
 import type { FinishedSession, IsoDate, IsoTimestamp, StrengthLogEntry } from '@/types/userData'
 
 const round1 = (n: number) => Math.round(n * 10) / 10
+
+/** Training volume as every screen shows it: kg with at most one decimal ("362,5"), no unit. */
+export function formatVolume(volumeKg: number): string {
+  return formatNumber(round1(volumeKg), 1)
+}
+
+/**
+ * Records as every screen counts them: each exercise and record kind once, however many sets
+ * broke it (a set that is both the heaviest and the best e1RM counts twice).
+ */
+export function countRecords(records: Iterable<{ exerciseName: string; kind: RecordKind }>): number {
+  const seen = new Set<string>()
+  for (const r of records) seen.add(`${r.exerciseName}\u0000${r.kind}`)
+  return seen.size
+}
 
 /** One exercise of the session. */
 export interface SummaryExercise {

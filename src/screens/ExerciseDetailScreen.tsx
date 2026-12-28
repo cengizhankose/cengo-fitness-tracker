@@ -9,7 +9,7 @@ import { TargetCard } from '@/components/exercise/TargetCard'
 import { formatSetWithEffort, planPlacements, setStatParts, upcomingSession } from '@/components/exercise/exerciseView'
 import { formatDayMonth, toLocalISODate } from '@/lib/dates'
 import { REGION_LABEL, regionOf } from '@/lib/exerciseGroups'
-import { exerciseSummary } from '@/lib/exerciseStats'
+import { exerciseSummary, targetSummary } from '@/lib/exerciseStats'
 import type { LoggedSet } from '@/lib/exerciseStats'
 import { formatNumber } from '@/lib/format'
 import { canonicalExerciseName, findPlanExercise } from '@/lib/plan'
@@ -46,6 +46,11 @@ export function ExerciseDetailScreen() {
   const today = toLocalISODate()
 
   const summary = useMemo(() => exerciseSummary(strengthLog, name), [strengthLog, name])
+  /** Targets read past the running session's own sets; history and stats keep them. */
+  const forTarget = useMemo(
+    () => targetSummary(strengthLog, name, { excludeSessionId: active?.id }),
+    [strengthLog, name, active?.id],
+  )
   const placements = useMemo(() => planPlacements(name), [name])
   const known = findPlanExercise(name) != null || summary.history.length > 0
 
@@ -87,7 +92,7 @@ export function ExerciseDetailScreen() {
 
   return (
     <Screen title={name} wrapTitle subtitle={REGION_LABEL[regionOf(name)]} back="/exercises">
-      <TargetCard summary={summary} placements={placements} upcoming={upcoming} recovery={recovery} />
+      <TargetCard summary={forTarget} placements={placements} upcoming={upcoming} recovery={recovery} />
 
       {last && lastTop && (
         <Card>

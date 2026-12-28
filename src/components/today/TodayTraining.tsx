@@ -3,6 +3,7 @@ import { CalendarClock, Check, Plus, Shuffle } from 'lucide-react'
 import { Badge, Button, Card, ProgressBar, Stat } from '@/components/ui'
 import { SessionSheet } from '@/components/plan/SessionSheet'
 import { SessionPickerSheet } from '@/components/session/SessionPickerSheet'
+import { activeProgressText, activeSessionProgress } from '@/components/session/sessionModel'
 import { exerciseSummary, nextTarget } from '@/lib/exerciseStats'
 import { blocksForDate, sessionById, sessionExercises } from '@/lib/plan'
 import type { WeekDayOverview } from '@/lib/week'
@@ -16,7 +17,6 @@ import { LoggedToday } from './LoggedToday'
 import { RecoveryLine } from './RecoveryLine'
 import {
   RUN_HR_RULE,
-  activeSessionProgress,
   doneToday,
   formatIncrease,
   formatTarget,
@@ -163,7 +163,11 @@ function ActiveBlock() {
       aside={<Badge>Sürüyor</Badge>}
     >
       <div className="flex flex-col gap-3">
-        <ProgressBar label="Hareket" value={progress.done} max={progress.total} />
+        {progress.total !== undefined ? (
+          <ProgressBar label="Hareket" value={progress.done} max={progress.total} valueText={activeProgressText(progress)} />
+        ) : (
+          <p className="text-sm font-medium tabular-nums">{activeProgressText(progress)}</p>
+        )}
         {current && (
           <p className="text-sm text-text-muted">
             Şu an <span className="font-semibold text-text">{current}</span>

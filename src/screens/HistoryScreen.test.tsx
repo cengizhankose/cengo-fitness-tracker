@@ -143,7 +143,7 @@ describe('HistoryScreen', () => {
     const toggle = within(today).getByRole('button', { name: /^Bugün/ })
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(toggle).toHaveTextContent('Push')
-    expect(toggle).toHaveTextContent('2 set · 665 kg · 1 rekor')
+    expect(toggle).toHaveTextContent('2 set · 665 kg · 2 rekor')
 
     const bench = within(today).getByRole('link', { name: 'Bench Press' }).closest('li')!
     expect(bench).toHaveTextContent('85 kg × 5 · RPE 8')

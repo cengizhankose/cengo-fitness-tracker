@@ -4,14 +4,14 @@ import { Badge, Button, CheckRow } from '@/components/ui'
 import { cx } from '@/components/ui/cx'
 import { SetFields } from '@/components/strength/SetFields'
 import { formatShortDate } from '@/lib/dates'
-import { setKind, warmupWeight } from '@/lib/exerciseStats'
+import { setKind } from '@/lib/exerciseStats'
 import type { ExerciseSummary, NextTarget } from '@/lib/exerciseStats'
 import { formatNumber, formatSetsReps, kg } from '@/lib/format'
 import { scrollBehavior } from '@/lib/motion'
 import type { SetRecord } from '@/lib/records'
 import type { ExerciseUnit, PlanExercise } from '@/types/plan'
 import type { StrengthSet } from '@/types/userData'
-import type { EditorDraft } from './editorDraft'
+import type { DraftEdits, EditorDraft } from './editorDraft'
 import { formatLoggedSet, recordBadgeText } from './sessionModel'
 import type { SessionExerciseRef } from './sessionModel'
 
@@ -61,10 +61,10 @@ export interface ExerciseEditorProps {
   /** History WITHOUT this session's own entries. */
   summary: ExerciseSummary
   target: NextTarget
-  /** The draft of a fresh set, used to swap an untouched load for a warmup load. */
-  prefill: EditorDraft
+  /** The draft shown (prefill plus edits, see editorDraft). */
   draft: EditorDraft
-  onDraftChange: (draft: EditorDraft) => void
+  /** Only the fields the user changed. */
+  onEdit: (edits: DraftEdits) => void
   /** Opens a logged set (by its index in `sets`) for correction. */
   onEditSet: (index: number) => void
   /** The editor replaced another exercise's: bring its name into view under the header. */
@@ -73,8 +73,9 @@ export interface ExerciseEditorProps {
 
 /**
  * The one editor of the running session: the current exercise with where it stands, its target
- * and why, last time, weight / reps / RPE, warmup, and the sets logged today. The draft lives
- * with the screen (per exercise), so a rest ending or a switch never loses it.
+ * and why, last time, weight / reps / RPE, warmup, and the sets logged today. The draft's edits
+ * live outside the screen (per session and exercise), so a rest ending, a switch or a trip to
+ * the exercise's history never loses them.
  */
 export function ExerciseEditor({
   exercise,
@@ -85,9 +86,8 @@ export function ExerciseEditor({
   records,
   summary,
   target,
-  prefill,
   draft,
-  onDraftChange,
+  onEdit,
   onEditSet,
   scrollIntoViewOnMount = false,
 }: ExerciseEditorProps) {
@@ -103,22 +103,15 @@ export function ExerciseEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  function toggleWarmup(on: boolean) {
-    const base = prefill.set.weightKg
-    let weightKg = draft.set.weightKg
-    // Swap an untouched working load for a warmup load and back.
-    if (unit === 'kg' && base !== '' && base > 0) {
-      const light = warmupWeight(base)
-      if (on && weightKg === base) weightKg = light
-      if (!on && weightKg === light) weightKg = base
-    }
-    onDraftChange({ set: { ...draft.set, weightKg }, warmup: on })
-  }
-
   return (
     <section ref={ref} aria-labelledby={titleId} className="flex scroll-mt-20 flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 id={titleId} className="text-xl font-bold tracking-tight break-words">
+        <h2
+          id={titleId}
+          tabIndex={-1}
+          data-session-focus="exercise"
+          className="text-xl font-bold tracking-tight break-words focus-visible:outline-none"
+        >
           {name}
         </h2>
         <p className="text-sm font-medium text-text-muted tabular-nums">{position}</p>
@@ -144,11 +137,23 @@ export function ExerciseEditor({
       <SetFields
         unit={unit}
         value={draft.set}
-        onChange={(set) => onDraftChange({ ...draft, set })}
+        onChange={(set) => {
+          // Only what changed counts as edited: a new target still moves the other fields.
+          const patch: DraftEdits = {}
+          for (const key of ['weightKg', 'reps', 'rpe'] as const) {
+            if (set[key] !== draft.set[key]) Object.assign(patch, { [key]: set[key] })
+          }
+          onEdit(patch)
+        }}
         stepKg={stepKg}
         idPrefix={`set-${exercise.index}`}
       />
-      <CheckRow label="Isınma seti" hint="İlerlemeye sayılmaz" checked={draft.warmup} onChange={toggleWarmup} />
+      <CheckRow
+        label="Isınma seti"
+        hint="İlerlemeye sayılmaz"
+        checked={draft.warmup}
+        onChange={(warmup) => onEdit({ warmup })}
+      />
 
       {sets.length > 0 && (
         <div className="flex flex-col gap-1">
