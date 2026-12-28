@@ -66,23 +66,30 @@ export const HistoryDayRow = memo(function HistoryDayRow({
           <span className="num text-sm text-text-muted">{formatTotals(strengthTotals(day, lookups))}</span>
         </span>
       )}
-      {day.activities.map((a) => {
-        const Icon = SPORT_ICON[a.sportGroup]
-        return (
-          <span key={a.id} className="flex flex-wrap items-baseline gap-x-2">
-            <Icon size={16} aria-hidden className="shrink-0 self-center" style={{ color: SPORT_COLOR[a.sportGroup] }} />
-            <span className="min-w-0 text-base font-medium break-words">{a.name}</span>
-            <span className="num ml-auto text-sm text-text-muted">{activityLine(a)}</span>
+      {/* Unfolded, the panel names each activity and run itself: list them here only when folded. */}
+      {!open &&
+        day.activities.map((a) => {
+          const Icon = SPORT_ICON[a.sportGroup]
+          return (
+            <span key={a.id} className="flex items-start gap-2">
+              <Icon size={16} aria-hidden className="mt-1 shrink-0" style={{ color: SPORT_COLOR[a.sportGroup] }} />
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+                <span className="min-w-0 text-base font-medium break-words">{a.name}</span>
+                <span className="num text-sm text-text-muted">{activityLine(a)}</span>
+              </span>
+            </span>
+          )
+        })}
+      {!open &&
+        day.runs.map((run) => (
+          <span key={run.id} className="flex items-start gap-2">
+            <Footprints size={16} aria-hidden className="mt-1 shrink-0 text-run" />
+            <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+              <span className="text-base font-medium">Koşu</span>
+              <span className="num text-sm text-text-muted">{runLine(run)}</span>
+            </span>
           </span>
-        )
-      })}
-      {day.runs.map((run) => (
-        <span key={run.id} className="flex flex-wrap items-baseline gap-x-2">
-          <Footprints size={16} aria-hidden className="shrink-0 self-center text-run" />
-          <span className="text-base font-medium">Koşu</span>
-          <span className="num ml-auto text-sm text-text-muted">{runLine(run)}</span>
-        </span>
-      ))}
+        ))}
       {(weight != null || waist != null) && (
         <span className="num flex items-center gap-2 text-sm text-text-muted">
           <Scale size={14} aria-hidden className="shrink-0" />

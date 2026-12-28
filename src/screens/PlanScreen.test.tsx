@@ -222,6 +222,9 @@ describe('PlanScreen session sheet on a low-recovery day', () => {
     await user.click(within(dayRow('Salı')).getByRole('button', { name: /Push/ }))
     expect(screen.getByText(/yükler %10 hafif/)).toBeInTheDocument()
     expect(benchTarget()).not.toBe('80 kg × 5')
+    // Said once at the top, not again under every exercise.
+    expect(screen.queryByText('Toparlanma düşük, bugün %10 hafif')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Hafifletildi').length).toBeGreaterThan(0)
     await user.click(screen.getByRole('button', { name: 'Kapat' }))
 
     // Same session from Saturday's row: no adjustment there.

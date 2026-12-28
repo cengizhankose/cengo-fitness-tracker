@@ -4,7 +4,7 @@ import type { BlockType } from '@/types/plan'
 
 /** Accent color (CSS custom property) per plan block type. */
 export const BLOCK_COLOR: Record<BlockType, string> = {
-  strength: 'var(--color-volt)',
+  strength: 'var(--color-text-muted)',
   run: 'var(--color-run)',
   football: 'var(--color-football)',
 }

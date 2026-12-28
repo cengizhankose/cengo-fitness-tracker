@@ -25,6 +25,6 @@ export const SPORT_COLOR: Record<SportGroup, string> = {
   run: 'var(--color-run)',
   bike: 'var(--color-football)',
   swim: 'var(--color-active)',
-  strength: 'var(--color-volt)',
+  strength: 'var(--color-text-muted)',
   other: 'var(--color-text-muted)',
 }

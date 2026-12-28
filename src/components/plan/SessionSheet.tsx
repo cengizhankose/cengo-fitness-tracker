@@ -42,9 +42,13 @@ function ExerciseRow({
   level?: RecoveryLevel
 }) {
   const nameId = useId()
-  const { summary, target } = useMemo(() => {
+  const { summary, target, reason } = useMemo(() => {
     const stats = exerciseSummary(strengthLog, exercise.name)
-    return { summary: stats, target: nextTarget(exercise, stats, { recovery: level }) }
+    // The sheet's top line already explains recovery; per exercise keep only the reason the
+    // normal plan would give (a plateau), which the recovery adjustment may have replaced.
+    const planned = nextTarget(exercise, stats)
+    const adjusted = level ? nextTarget(exercise, stats, { recovery: level }) : planned
+    return { summary: stats, target: adjusted, reason: planned.reason }
   }, [strengthLog, exercise, level])
   const top = summary.last?.topSet
   const goal = targetText(target)
@@ -72,7 +76,7 @@ function ExerciseRow({
           <span className="font-semibold text-warning">Hafifletildi</span>
         )}
       </p>
-      {target.reason && <p className="text-sm text-text-muted">{target.reason}</p>}
+      {reason && <p className="text-sm text-text-muted">{reason}</p>}
       <p className="text-sm text-text-muted">
         {top && summary.last ? (
           <>

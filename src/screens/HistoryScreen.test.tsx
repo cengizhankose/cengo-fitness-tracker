@@ -172,6 +172,8 @@ describe('HistoryScreen', () => {
 
     await user.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    // Unfolded, the activity is named once (by its block), not again in the summary.
+    expect(within(dayRow('2026-11-12')).getAllByText('Sabah koşusu')).toHaveLength(1)
     const comment = screen.getByText('Kolay tempoda dengeli bir koşu.')
     const distance = within(dayRow('2026-11-12')).getByText('Mesafe')
     // The coach comment reads before the numbers.
