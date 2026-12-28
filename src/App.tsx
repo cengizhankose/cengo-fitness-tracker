@@ -6,9 +6,10 @@ import { useToast } from '@/store/toast'
 import { cx } from '@/components/ui/cx'
 
 export function App() {
-  // The workout session owns the full viewport: no tab bar, so the gym flow is never one
-  // mistap away from leaving it. Screens then pad their bottom edge for the safe area.
-  const isSession = useLocation().pathname === '/session'
+  // The workout session (and its summary) owns the full viewport: no tab bar, so the gym flow
+  // is never one mistap away from leaving it. Screens then pad their bottom edge for the safe area.
+  const { pathname } = useLocation()
+  const isSession = pathname === '/session' || pathname.startsWith('/session/')
   const push = useToast((s) => s.push)
 
   // An import ends in a full reload, so its summary is handed over via sessionStorage.

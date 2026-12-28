@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useStore } from '@/store'
-import { initConvexSync, stopConvexSync } from './index'
+import { initConvexSync, stopConvexSync, watchForeground } from './index'
 import type { SyncClient } from './client'
 
 const client = vi.hoisted(() => ({
@@ -43,5 +43,44 @@ describe('initConvexSync', () => {
     const lastPull = Math.max(...client.pull.mock.invocationCallOrder)
     const firstPush = Math.min(...client.push.mock.invocationCallOrder)
     expect(lastPull).toBeLessThan(firstPush)
+  })
+})
+
+describe('watchForeground', () => {
+  let visibility: DocumentVisibilityState = 'visible'
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+
+  it('pulls on return to the foreground or coming online, at most once a minute', () => {
+    let now = 1_000_000
+    const pull = vi.fn()
+    const stop = watchForeground(pull, () => now)
+    const foreground = () => document.dispatchEvent(new Event('visibilitychange'))
+    const online = () => window.dispatchEvent(new Event('online'))
+
+    // Right after the startup pull: nothing.
+    now += 30_000
+    foreground()
+    online()
+    expect(pull).not.toHaveBeenCalled()
+
+    now += 30_000
+    foreground()
+    expect(pull).toHaveBeenCalledTimes(1)
+    online()
+    expect(pull).toHaveBeenCalledTimes(1)
+
+    // Going to the background never pulls.
+    now += 120_000
+    visibility = 'hidden'
+    foreground()
+    expect(pull).toHaveBeenCalledTimes(1)
+    visibility = 'visible'
+    online()
+    expect(pull).toHaveBeenCalledTimes(2)
+
+    stop()
+    now += 120_000
+    foreground()
+    expect(pull).toHaveBeenCalledTimes(2)
   })
 })

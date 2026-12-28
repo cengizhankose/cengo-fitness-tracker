@@ -3,10 +3,14 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { TodayScreen } from '@/screens/TodayScreen'
+import { addDays } from '@/lib/dates'
 import { sessionById, sessionExercises } from '@/lib/plan'
 import { useStore } from '@/store'
 import { useActivitiesStore } from '@/store/activities'
+import { useGarminDailyStore } from '@/store/garminDaily'
+import { useNutritionDailyStore } from '@/store/nutritionDaily'
 import type { Activity } from '@/types/activities'
+import type { GarminDaily } from '@/types/garminDaily'
 import type { StrengthLogEntry } from '@/types/userData'
 
 const startSession = vi.hoisted(() => vi.fn())
@@ -74,6 +78,7 @@ const SARIYER_RUN: Activity = {
 beforeEach(() => {
   startSession.mockClear()
   useActivitiesStore.setState({ activities: {} })
+  useGarminDailyStore.setState({ days: {} })
 })
 
 describe('TodayScreen — plan of the day', () => {
@@ -133,6 +138,51 @@ describe('TodayScreen — plan of the day', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Üst vücut superset/ }))
     expect(startSession).toHaveBeenCalledWith('upper-superset')
+  })
+})
+
+describe('TodayScreen — recovery line', () => {
+  function seedGarmin(today: string, todayRow: Partial<GarminDaily> | undefined) {
+    const days: Record<string, GarminDaily> = {}
+    for (let i = 1; i <= 20; i++) {
+      const d = addDays(today, -i)
+      days[d] = { date: d, hrvNightAvg: 60 + (i % 7), restingHr: 50 + (i % 3), updatedAt: `${d}T08:00:00.000Z` }
+    }
+    if (todayRow) days[today] = { date: today, updatedAt: `${today}T08:00:00.000Z`, ...todayRow }
+    useGarminDailyStore.setState({ days })
+  }
+
+  it('hold: one short line with the reason, and no increase in the targets', () => {
+    setToday('2026-11-17')
+    seedGarmin('2026-11-17', { hrvNightAvg: 48, restingHr: 51 })
+    renderToday()
+
+    expect(screen.getByText('Toparlanma düşük: HRV 48 ms, normalin 63 · bugün artış yok')).toBeInTheDocument()
+  })
+
+  it('light: the start card previews the lighter loads', () => {
+    setToday('2026-11-17')
+    seedGarmin('2026-11-17', { hrvNightAvg: 48, restingHr: 58 })
+    renderToday()
+
+    expect(screen.getByText(/^Toparlanma düşük: .* · bugün ağırlıklar %10 hafif$/)).toBeInTheDocument()
+    const targets = screen.getByRole('list', { name: 'Bugünün hedefleri' })
+    expect(within(targets).getByText('Bench Press').closest('li')).toHaveTextContent('70 kg × 5')
+  })
+
+  it('stays quiet when normal or when only an older row exists', () => {
+    setToday('2026-11-17')
+    seedGarmin('2026-11-17', { hrvNightAvg: 63, restingHr: 51 })
+    const { unmount } = renderToday()
+    expect(screen.queryByText(/Toparlanma düşük/)).not.toBeInTheDocument()
+    unmount()
+
+    seedGarmin('2026-11-17', undefined)
+    useGarminDailyStore.setState((s) => ({
+      days: { ...s.days, '2026-11-16': { date: '2026-11-16', hrvNightAvg: 30, updatedAt: '2026-11-16T08:00:00.000Z' } },
+    }))
+    renderToday()
+    expect(screen.queryByText(/Toparlanma düşük/)).not.toBeInTheDocument()
   })
 })
 
@@ -285,7 +335,35 @@ describe('TodayScreen — real 2026-11-16 data', () => {
       'true',
     )
     expect(screen.getByRole('link', { name: 'Geçmiş' })).toHaveAttribute('href', '/history')
-    expect(screen.getByRole('link', { name: /2\.400 kcal · 190 g protein/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Bugün henüz öğün yok.*Hedef 2\.400 kcal · 190 g protein/ })).toHaveAttribute(
+      'href',
+      '/nutrition',
+    )
+  })
+})
+
+describe('TodayScreen — food', () => {
+  it("shows today's kcal and protein against the plan targets, linking to /nutrition", () => {
+    setToday('2026-11-17')
+    useNutritionDailyStore.setState({
+      days: {
+        '2026-11-17': {
+          date: '2026-11-17',
+          kcal: 1250,
+          proteinG: 95.4,
+          meals: [
+            { time: '08:10', name: 'Yulaf', kcal: 450, proteinG: 30 },
+            { time: '13:05', name: 'Tavuk pilav', kcal: 800, proteinG: 65.4 },
+          ],
+          updatedAt: '2026-11-17T10:10:00.000Z',
+        },
+      },
+    })
+    renderToday()
+    const link = screen.getByRole('link', { name: /1\.250 \/ 2\.400 kcal/ })
+    expect(link).toHaveTextContent('95 / 190 g protein')
+    expect(link).toHaveAttribute('href', '/nutrition')
+    useNutritionDailyStore.setState({ days: {} })
   })
 })
 

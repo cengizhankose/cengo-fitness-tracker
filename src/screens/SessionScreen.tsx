@@ -15,6 +15,7 @@ import {
   nextExerciseIndex,
   REST_SECONDS,
   planExercisesByName,
+  recordBadgeText,
   sessionLayout,
   supersetRounds,
 } from '@/components/session/sessionModel'
@@ -22,10 +23,17 @@ import { useStartSession } from '@/components/session/useStartSession'
 import { toLocalISODate } from '@/lib/dates'
 import { exerciseSummary, exerciseUnit, sessionEntries, sessionProgress, setKind } from '@/lib/exerciseStats'
 import { defaultSessionForDate, plan, sessionById } from '@/lib/plan'
+import { exerciseRecords, setKey } from '@/lib/records'
 import { useStore } from '@/store'
 import { useActiveSession, useStrengthLog } from '@/store/selectors'
 import { useToast } from '@/store/toast'
-import type { ActiveSession, StrengthSet } from '@/types/userData'
+import type { ActiveSession, RecoveryLevel, StrengthSet } from '@/types/userData'
+
+/** What a recovery-adjusted session does, as the banner says it. */
+const RECOVERY_SENTENCE: Record<RecoveryLevel, string> = {
+  hold: 'Bugün ağırlık artışı yok.',
+  light: 'Bugün ağırlıklar %10 hafif, artış yok.',
+}
 
 /** Working sets in a set list (warmups never count toward progress). */
 function workingDoneIn(sets: readonly StrengthSet[] | undefined): number {
@@ -72,6 +80,7 @@ function RunningSession({ active }: { active: ActiveSession }) {
   const finishSession = useStore((s) => s.finishSession)
   const discardSession = useStore((s) => s.discardSession)
   const startRest = useStore((s) => s.startRest)
+  const clearSessionRecovery = useStore((s) => s.clearSessionRecovery)
 
   const [exitOpen, setExitOpen] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
@@ -96,6 +105,20 @@ function RunningSession({ active }: { active: ActiveSession }) {
     const history = strengthLog.filter((e) => e.sessionId !== active.id)
     return new Map(names.map((name) => [name, exerciseSummary(history, name)]))
   }, [strengthLog, active.id, names])
+  /** Records each of this session's sets broke, aligned with setsByName (derived, never stored). */
+  const recordsByName = useMemo(
+    () =>
+      new Map(
+        names.map((name) => {
+          const records = exerciseRecords(strengthLog, name)
+          const aligned = sessionEntries(strengthLog, active.id, name).flatMap((e) =>
+            e.sets.map((_, i) => records.get(setKey(e.id, i))),
+          )
+          return [name, aligned]
+        }),
+      ),
+    [strengthLog, active.id, names],
+  )
 
   const { progressText, planComplete } = useMemo(() => {
     if (session) {
@@ -116,12 +139,15 @@ function RunningSession({ active }: { active: ActiveSession }) {
 
   function logSet(name: string, set: StrengthSet) {
     writeSets(name, [...(setsByName.get(name) ?? []), set])
-    pushToast(`Kaydedildi · ${formatLoggedSet(set, planByName.get(name)?.unit ?? exerciseUnit(name))}`, 'success')
+    const log = useStore.getState().strengthLog
+    const unit = planByName.get(name)?.unit ?? exerciseUnit(name)
+    const entry = log.find((e) => e.sessionId === active.id && e.exerciseName === name)
+    const record = entry && recordBadgeText(exerciseRecords(log, name).get(setKey(entry.id, entry.sets.length - 1)), unit)
+    pushToast(`Kaydedildi · ${formatLoggedSet(set, unit)}${record ? ` · ${record}` : ''}`, 'success')
     // Inside the "Seti kaydet" tap: the only moment iOS lets the page arm the end-of-rest beep.
     primeRestAlarm()
     startRest(REST_SECONDS[setKind(set)])
     if (setKind(set) !== 'working') return
-    const log = useStore.getState().strengthLog
     const next = nextExerciseIndex(
       groups,
       (n) => workingDoneIn(sessionEntries(log, active.id, n).flatMap((e) => e.sets)),
@@ -137,10 +163,13 @@ function RunningSession({ active }: { active: ActiveSession }) {
     if (index >= 0) setSessionIndex(index)
   }
 
+  /** A session that logged any set ends on its summary; an empty one goes back to Bugün. */
   function finish() {
+    const logged = useStore.getState().strengthLog.some((e) => e.sessionId === active.id)
     const counted = finishSession()
-    pushToast(counted ? 'Antrenman kaydedildi' : 'Kayıt yok, seans kapatıldı', counted ? 'success' : 'default')
-    navigate('/')
+    if (counted) pushToast('Antrenman kaydedildi', 'success')
+    else pushToast(logged ? 'Çalışma seti yok, antrenman sayılmadı' : 'Kayıt yok, seans kapatıldı')
+    navigate(logged ? `/session/summary/${encodeURIComponent(active.id)}` : '/', { replace: logged })
   }
 
   function leave() {
@@ -168,6 +197,20 @@ function RunningSession({ active }: { active: ActiveSession }) {
         </>
       }
     >
+      {active.recovery && (
+        <Card
+          title="Toparlanma düşük"
+          tone="warning"
+          footer={
+            <Button variant="secondary" fullWidth onClick={clearSessionRecovery}>
+              Normal seansa dön
+            </Button>
+          }
+        >
+          <p className="text-base">{RECOVERY_SENTENCE[active.recovery.level]}</p>
+          <p className="text-sm text-text-muted">{active.recovery.reasons.join(' · ')}</p>
+        </Card>
+      )}
       {names.length === 0 ? (
         <EmptyState
           icon={Dumbbell}
@@ -235,6 +278,8 @@ function RunningSession({ active }: { active: ActiveSession }) {
                         onLog={(set) => logSet(ex.name, set)}
                         onReplaceSets={(sets) => writeSets(ex.name, sets)}
                         logIsPrimary={!finishIsPrimary}
+                        recovery={active.recovery?.level}
+                        records={recordsByName.get(ex.name)}
                       />
                     </Fragment>
                   ))}

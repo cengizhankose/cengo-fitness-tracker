@@ -140,7 +140,12 @@ export function targetHint(target: NextTarget): string {
       }
       return target.unit === 'seconds' ? 'İlk kez: hedef süreyi dene.' : 'İlk kez: vücut ağırlığıyla başla.'
     case 'hold':
-      return `Aynı yükle devam; hedefi RPE ${EASY_RPE} veya altında yapınca artır.`
+      return target.reason
+        ? `${target.reason}.`
+        : `Aynı yükle devam; hedefi RPE ${EASY_RPE} veya altında yapınca artır.`
+    case 'deload':
+    case 'light':
+      return `${target.reason}.`
     case 'increase': {
       const by = target.increaseBy ?? 0
       if (target.unit === 'kg') return `Kolay geldi: +${kg(by)}, ${kg(target.weightKg)} dene.`

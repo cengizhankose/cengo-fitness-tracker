@@ -4,6 +4,7 @@ import { BodyCard } from '@/components/progress/BodyCard'
 import { GoalCard } from '@/components/progress/GoalCard'
 import { RecentWeighIns } from '@/components/progress/RecentWeighIns'
 import { RecoveryCard } from '@/components/progress/RecoveryCard'
+import { RegionSetsCard } from '@/components/progress/RegionSetsCard'
 import { WeekTicksCard } from '@/components/progress/WeekTicksCard'
 import { WeighInSheet } from '@/components/progress/WeighInSheet'
 import { WeightStatsCard } from '@/components/progress/WeightStatsCard'
@@ -14,6 +15,7 @@ import { mondayOf, toLocalISODate } from '@/lib/dates'
 import { formatNumber } from '@/lib/format'
 import { recoverySummary } from '@/lib/garminDaily'
 import { PLANNED_STRENGTH_DAYS_PER_WEEK, plan } from '@/lib/plan'
+import { weeklySetsByRegion } from '@/lib/regionSets'
 import { runKmPerWeek, strengthDaysPerWeek, weekOverview } from '@/lib/week'
 import { goalProgress, latestWeight, weeklyAverages, weeklyChangeKg, weightSeries } from '@/lib/weight'
 import { useActivitiesStore } from '@/store/activities'
@@ -60,6 +62,7 @@ export function ProgressScreen() {
       overview: weekOverview(today, { strengthLog, runLog, activities, checklist }),
       strengthWeeks: recentWeeks(strengthDaysPerWeek(strengthLog), today),
       runWeeks: recentWeeks(runKmPerWeek(runLog, activities), today),
+      regionWeeks: weeklySetsByRegion(strengthLog, today),
     }
   }, [activityMap, strengthLog, runLog, checklist, today])
 
@@ -116,6 +119,7 @@ export function ProgressScreen() {
         emptyHint="İlk seansını kaydet, haftalık gün sayın burada çıkar"
         height={150}
       />
+      <RegionSetsCard weeks={training.regionWeeks} />
       <BarChartCard
         title="Koşu"
         data={training.runWeeks}

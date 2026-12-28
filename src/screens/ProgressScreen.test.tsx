@@ -169,6 +169,63 @@ describe('ProgressScreen — strength chart', () => {
   })
 })
 
+describe('ProgressScreen — sets per region', () => {
+  it('lists the 7 regions as done/planned in words, and `other` only once it has sets', () => {
+    const set = { weightKg: 50, reps: 10 }
+    useStore.setState({
+      strengthLog: [
+        {
+          id: 'b1',
+          date: '2026-11-17',
+          exerciseName: 'Bench Press',
+          sets: [{ ...set, kind: 'warmup' }, set, set],
+          createdAt: '2026-11-17T07:00:00.000Z',
+        },
+        { id: 's1', date: '2026-11-18', exerciseName: 'Squat', sets: [set, set], createdAt: '2026-11-18T07:00:00.000Z' },
+      ],
+    })
+    renderScreen()
+
+    const card = section('Bölgelere göre set')
+    const bars = within(card).getAllByRole('progressbar')
+    expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Göğüs',
+      'Sırt',
+      'Omuz',
+      'Biceps',
+      'Triceps',
+      'Bacak',
+      'Karın',
+    ])
+    expect(within(card).getByRole('progressbar', { name: 'Göğüs' })).toHaveAttribute('aria-valuetext', '2/7 set')
+    expect(within(card).getByRole('progressbar', { name: 'Bacak' })).toHaveAttribute(
+      'aria-valuetext',
+      '2 set · planda yok',
+    )
+  })
+
+  it('shows sets above the plan and exercises outside it', () => {
+    const set = { weightKg: 20, reps: 12 }
+    useStore.setState({
+      strengthLog: [
+        { id: 'c1', date: '2026-11-19', exerciseName: 'Cable Curl', sets: Array(12).fill(set), createdAt: '2026-11-19T07:00:00.000Z' },
+        { id: 'f1', date: '2026-11-19', exerciseName: 'Farmer Carry', sets: [set], createdAt: '2026-11-19T07:10:00.000Z' },
+      ],
+    })
+    renderScreen()
+
+    const card = section('Bölgelere göre set')
+    expect(within(card).getByRole('progressbar', { name: 'Biceps' })).toHaveAttribute(
+      'aria-valuetext',
+      '12/11 set · 1 fazla',
+    )
+    expect(within(card).getByRole('progressbar', { name: 'Diğer' })).toHaveAttribute(
+      'aria-valuetext',
+      '1 set · planda yok',
+    )
+  })
+})
+
 describe('ProgressScreen — goal card', () => {
   it('asks for the first weigh-in when there is none', async () => {
     const user = renderScreen()

@@ -5,6 +5,7 @@ import { TodayScreen } from '@/screens/TodayScreen'
 import { PlanScreen } from '@/screens/PlanScreen'
 import { NutritionScreen } from '@/screens/NutritionScreen'
 import { SessionScreen } from '@/screens/SessionScreen'
+import { SessionSummaryScreen } from '@/screens/SessionSummaryScreen'
 import { ExercisesScreen } from '@/screens/ExercisesScreen'
 import { HistoryScreen } from '@/screens/HistoryScreen'
 import { SettingsScreen } from '@/screens/SettingsScreen'
@@ -19,6 +20,7 @@ export const router = createBrowserRouter([
       { path: 'plan', element: <PlanScreen /> },
       { path: 'nutrition', element: <NutritionScreen /> },
       { path: 'session', element: <SessionScreen /> },
+      { path: 'session/summary/:id', element: <SessionSummaryScreen /> },
       { path: 'exercises', element: <ExercisesScreen /> },
       // The exercise detail draws charts (recharts) — lazy-split like Progress.
       {

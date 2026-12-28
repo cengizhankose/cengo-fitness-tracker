@@ -4,7 +4,7 @@ import {
   checklistItems,
   dayName,
   marathonStatus,
-  strengthSet,
+  strengthLogFields,
   activityType,
   sportGroup,
   planAdherence,
@@ -13,6 +13,7 @@ import {
   strokeSummaryEntry,
   garminStrengthSet,
   garminDailyFields,
+  nutritionDayFields,
 } from './validators'
 
 /**
@@ -48,15 +49,7 @@ export default defineSchema({
 
   strengthLog: defineTable({
     key: v.string(), // == id
-    id: v.string(),
-    date: v.string(),
-    exerciseName: v.string(),
-    sets: v.array(strengthSet),
-    sessionId: v.optional(v.string()),
-    progressionNote: v.optional(v.string()),
-    splitFromSuperset: v.optional(v.boolean()),
-    createdAt: v.string(),
-    updatedAt: v.string(), // effective: record.updatedAt ?? record.createdAt
+    ...strengthLogFields,
   })
     .index('by_key', ['key'])
     .index('by_updatedAt', ['updatedAt']),
@@ -146,6 +139,14 @@ export default defineSchema({
   garminDaily: defineTable({
     key: v.string(), // == date
     ...garminDailyFields,
+  }).index('by_key', ['key']),
+
+  /** One row per day of the owner's food log from kaloli-bot (totals and meals), pushed by
+   *  kalori_sync.py through nutritionDaily:replaceRange. Read-only from this app's perspective. */
+  nutritionDaily: defineTable({
+    key: v.string(), // == date
+    ...nutritionDayFields,
+    updatedAt: v.string(),
   }).index('by_key', ['key']),
 
   /** Per-slice high-water mark, bumped by each slice's upsert mutation. Observability /

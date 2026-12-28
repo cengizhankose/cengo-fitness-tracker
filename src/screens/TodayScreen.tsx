@@ -11,8 +11,11 @@ import { recentActivity } from '@/components/today/todayModel'
 import { formatLongDate, toLocalISODate } from '@/lib/dates'
 import { formatNumber } from '@/lib/format'
 import { plan, planWeekNumber } from '@/lib/plan'
+import { RECOVERY_EFFECT, readiness, sessionRecovery } from '@/lib/readiness'
 import { weekOverview } from '@/lib/week'
 import { useActivitiesStore } from '@/store/activities'
+import { useGarminDailyStore } from '@/store/garminDaily'
+import { useNutritionDailyStore } from '@/store/nutritionDaily'
 import { useChecklist, useRunLog, useStrengthLog } from '@/store/selectors'
 
 const { caloriesKcal, proteinG } = plan.nutrition.targets
@@ -32,6 +35,12 @@ export function TodayScreen() {
   )
   const todayOverview = overview.days.find((d) => d.date === today)
   const latestActivity = useMemo(() => recentActivity(activities, today), [activities, today])
+  const garminDays = useGarminDailyStore((s) => s.days)
+  const recovery = useMemo(
+    () => sessionRecovery(readiness(Object.values(garminDays), today)),
+    [garminDays, today],
+  )
+  const eaten = useNutritionDailyStore((s) => s.days[today])
 
   return (
     <Screen
@@ -44,7 +53,12 @@ export function TodayScreen() {
         </>
       }
     >
-      <TodayTraining today={today} day={todayOverview} />
+      {recovery && (
+        <p className="px-1 text-sm text-text-muted">
+          {`Toparlanma düşük: ${recovery.reasons.join(' · ')} · ${RECOVERY_EFFECT[recovery.level]}`}
+        </p>
+      )}
+      <TodayTraining today={today} day={todayOverview} recovery={recovery?.level} />
 
       <DailyTicks date={today} />
 
@@ -58,7 +72,18 @@ export function TodayScreen() {
         <ListRow
           to="/nutrition"
           leading={<UtensilsCrossed size={22} aria-hidden className="text-volt" />}
-          title={`${formatNumber(caloriesKcal)} kcal · ${formatNumber(proteinG)} g protein`}
+          title={
+            eaten
+              ? `${formatNumber(eaten.kcal, 0)} / ${formatNumber(caloriesKcal)} kcal`
+              : 'Bugün henüz öğün yok'
+          }
+          subtitle={
+            eaten
+              ? eaten.proteinG != null
+                ? `${formatNumber(eaten.proteinG, 0)} / ${formatNumber(proteinG)} g protein`
+                : `Protein hedefi ${formatNumber(proteinG)} g`
+              : `Hedef ${formatNumber(caloriesKcal)} kcal · ${formatNumber(proteinG)} g protein`
+          }
         />
       </Card>
 

@@ -1,13 +1,16 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { SessionScreen } from '@/screens/SessionScreen'
+import { SessionSummaryScreen } from '@/screens/SessionSummaryScreen'
 import { SessionPickerSheet } from '@/components/session/SessionPickerSheet'
-import { toLocalISODate } from '@/lib/dates'
+import { addDays, toLocalISODate } from '@/lib/dates'
 import { plan, sessionById, sessionExercises } from '@/lib/plan'
 import { useStore } from '@/store'
+import { useGarminDailyStore } from '@/store/garminDaily'
 import { useToast } from '@/store/toast'
+import type { GarminDaily } from '@/types/garminDaily'
 import type { SessionId } from '@/types/plan'
 import type { StrengthLogEntry } from '@/types/userData'
 
@@ -46,6 +49,7 @@ function renderApp(path = '/session', home = <p>Bugün ekranı</p>) {
       <Routes>
         <Route path="/" element={home} />
         <Route path="/session" element={<SessionScreen />} />
+        <Route path="/session/summary/:id" element={<SessionSummaryScreen />} />
         <Route path="/exercises/:name" element={<p>Hareket detayı</p>} />
       </Routes>
     </MemoryRouter>,
@@ -329,9 +333,9 @@ describe('SessionScreen with a running session', () => {
     expect(screen.getByRole('button', { name: 'Seansı bitir' })).not.toHaveClass('bg-volt')
   })
 
-  it('finishes a session with working sets as a counted workout', async () => {
+  it('finishes a session with working sets as a counted workout and shows its summary', async () => {
     const user = userEvent.setup()
-    startPush()
+    const id = startPush()
     renderApp()
 
     await user.click(screen.getByRole('button', { name: 'Seti kaydet' }))
@@ -339,11 +343,13 @@ describe('SessionScreen with a running session', () => {
 
     expect(s().activeSession).toBeUndefined()
     expect(s().checklist[DATE]?.items.completedWorkout).toBe(true)
+    expect(s().finishedSessions?.[id]).toMatchObject({ planSessionId: 'push', date: DATE })
     expect(lastToast()).toBe('Antrenman kaydedildi')
-    expect(screen.getByText('Bugün ekranı')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Antrenman özeti' })).toBeInTheDocument()
+    expect(screen.getByText('Push · Sal 17 Kas')).toBeInTheDocument()
   })
 
-  it('closes a session without working sets without counting it', async () => {
+  it('a warmup-only session is not counted but still gets its summary', async () => {
     const user = userEvent.setup()
     startPush()
     renderApp()
@@ -354,6 +360,19 @@ describe('SessionScreen with a running session', () => {
 
     expect(s().activeSession).toBeUndefined()
     expect(s().checklist[DATE]?.items.completedWorkout).not.toBe(true)
+    expect(lastToast()).toBe('Çalışma seti yok, antrenman sayılmadı')
+    expect(screen.getByRole('heading', { level: 1, name: 'Antrenman özeti' })).toBeInTheDocument()
+  })
+
+  it('closes a session without any set back to Bugün, as before', async () => {
+    const user = userEvent.setup()
+    startPush()
+    renderApp()
+
+    await user.click(screen.getByRole('button', { name: 'Seansı bitir' }))
+
+    expect(s().activeSession).toBeUndefined()
+    expect(s().finishedSessions).toBeUndefined()
     expect(lastToast()).toBe('Kayıt yok, seans kapatıldı')
     expect(screen.getByText('Bugün ekranı')).toBeInTheDocument()
   })
@@ -370,6 +389,126 @@ describe('SessionScreen with a running session', () => {
     expect(s().activeSession).toBeUndefined()
     expect(sessionSets(id, 'Bench Press')).toHaveLength(1)
     expect(s().checklist[DATE]?.items.completedWorkout).not.toBe(true)
+  })
+})
+
+describe('records and summary', () => {
+  it('badges a record set, says so in the toast, and follows an edit', async () => {
+    const user = userEvent.setup()
+    useStore.setState({ strengthLog: PRODUCTION_LOG })
+    startPush()
+    s().setSessionIndex(idx('Machine Chest Press'))
+    renderApp()
+
+    // Prefilled 42,5 × 12 after 40 × 12 last time: heavier and a better e1RM.
+    await user.click(screen.getByRole('button', { name: 'Seti kaydet' }))
+    expect(lastToast()).toBe('Kaydedildi · 42,5 kg × 12 · Rekor · Ağırlık, e1RM')
+
+    await user.click(row('Machine Chest Press'))
+    const list = () => screen.getByRole('list', { name: 'Bu seansın setleri' })
+    expect(within(list()).getByText('Rekor · Ağırlık, e1RM')).toBeInTheDocument()
+
+    await user.click(within(list()).getByRole('button', { name: /42,5 kg × 12/ }))
+    const editor = screen.getByRole('dialog', { name: '1. seti düzenle' })
+    await user.click(within(editor).getByRole('button', { name: 'Ağırlık azalt' }))
+    await user.click(within(editor).getByRole('button', { name: 'Kaydet' }))
+    // 40 × 12 only equals last time: no record.
+    expect(within(list()).getByRole('button', { name: /40 kg × 12/ })).toBeInTheDocument()
+    expect(within(list()).queryByText(/Rekor/)).not.toBeInTheDocument()
+  })
+
+  it('the summary is derived from the log and survives a reload', () => {
+    const set = (weightKg: number, reps: number) => ({ weightKg, reps, kind: 'working' as const })
+    useStore.setState({
+      strengthLog: [
+        { id: 'o1', date: '2026-11-10', exerciseName: 'Bench Press', sets: [set(80, 5)], sessionId: 'old', createdAt: '2026-11-10T06:10:00.000Z' },
+        { id: 'n1', date: '2026-11-17', exerciseName: 'Bench Press', sets: [set(82.5, 5)], sessionId: 'new', createdAt: '2026-11-17T06:10:00.000Z' },
+        { id: 'n2', date: '2026-11-17', exerciseName: 'Lateral Raise', sets: [set(10, 15), set(10, 15)], sessionId: 'new', createdAt: '2026-11-17T06:30:00.000Z' },
+      ],
+      finishedSessions: {
+        old: { id: 'old', date: '2026-11-10', planSessionId: 'push', startedAt: '2026-11-10T06:00:00.000Z', finishedAt: '2026-11-10T06:40:00.000Z' },
+        new: { id: 'new', date: '2026-11-17', planSessionId: 'push', startedAt: '2026-11-17T06:00:00.000Z', finishedAt: '2026-11-17T06:52:00.000Z' },
+      },
+    })
+    renderApp('/session/summary/new')
+
+    expect(screen.getByText('Push · Sal 17 Kas')).toBeInTheDocument()
+    expect(screen.getByText('Süre').parentElement).toHaveTextContent('52dk')
+    expect(screen.getByText('Çalışma seti').parentElement).toHaveTextContent('3')
+    const volume = screen.getByText('Toplam hacim').parentElement!
+    expect(volume).toHaveTextContent('712,5kg')
+    expect(volume).toHaveTextContent('+312,5 kg')
+    expect(volume).toHaveTextContent('Önceki Push: 400 kg · Sal 10 Kas')
+    const records = screen.getByRole('heading', { name: 'Rekorlar' }).closest('section')!
+    expect(records).toHaveTextContent('Bench Press')
+    expect(records).toHaveTextContent('82,5 kg')
+    expect(records).toHaveTextContent('e1RM 96,3 kg')
+    expect(screen.getByRole('link', { name: "Bugün'e dön" })).toHaveAttribute('href', '/')
+  })
+
+  it('an unknown session id goes back to Bugün', () => {
+    renderApp('/session/summary/nope')
+    expect(screen.getByText('Bugün ekranı')).toBeInTheDocument()
+  })
+})
+
+describe('recovery-adjusted session', () => {
+  const LIGHT = { level: 'light' as const, reasons: ['HRV 48 ms, normalin 63', 'Dinlenik nabız 58, normalin 51'] }
+
+  /** 20 calm days before today, then this morning's row. */
+  function seedGarmin(todayRow: Partial<GarminDaily>, date = toLocalISODate()) {
+    const days: Record<string, GarminDaily> = {}
+    for (let i = 1; i <= 20; i++) {
+      const d = addDays(toLocalISODate(), -i)
+      days[d] = { date: d, hrvNightAvg: 60 + (i % 7), restingHr: 50 + (i % 3), updatedAt: `${d}T08:00:00.000Z` }
+    }
+    days[date] = { date, updatedAt: `${date}T08:00:00.000Z`, ...days[date], ...todayRow }
+    useGarminDailyStore.setState({ days })
+  }
+
+  afterEach(() => useGarminDailyStore.setState({ days: {} }))
+
+  it("starting today fixes this morning's readiness on the session", async () => {
+    const user = userEvent.setup()
+    seedGarmin({ hrvNightAvg: 48, restingHr: 58 })
+    renderApp()
+    await user.click(screen.getByRole('button', { name: /^Push.*hareket/ }))
+
+    expect(s().activeSession?.recovery?.level).toBe('light')
+    expect(s().activeSession?.recovery?.reasons).toHaveLength(2)
+  })
+
+  it('a stale Garmin row starts a normal session', async () => {
+    const user = userEvent.setup()
+    seedGarmin({ hrvNightAvg: 30, restingHr: 70 }, addDays(toLocalISODate(), -1))
+    renderApp()
+    await user.click(screen.getByRole('button', { name: /^Push.*hareket/ }))
+
+    expect(s().activeSession).not.toHaveProperty('recovery')
+  })
+
+  it('light: lower prefill and a reason; one tap back to normal keeps logged sets', async () => {
+    const user = userEvent.setup()
+    const id = s().startSession(DATE, 'push', PUSH, LIGHT)
+    renderApp()
+
+    const banner = screen.getByRole('heading', { name: 'Toparlanma düşük' }).closest('section')!
+    expect(banner).toHaveTextContent('Bugün ağırlıklar %10 hafif, artış yok.')
+    expect(banner).toHaveTextContent('HRV 48 ms, normalin 63 · Dinlenik nabız 58, normalin 51')
+    // Plan start load 80 kg × 0.9 = 72 → rounded down to 70.
+    expect(screen.getByLabelText('Ağırlık')).toHaveValue('70')
+    expect(screen.getByText('Toparlanma düşük, bugün %10 hafif')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Seti kaydet' }))
+    expect(s().strengthLog.find((e) => e.sessionId === id)?.lightened).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Normal seansa dön' }))
+    expect(s().activeSession).not.toHaveProperty('recovery')
+    expect(screen.queryByRole('heading', { name: 'Toparlanma düşük' })).not.toBeInTheDocument()
+    expect(sessionSets(id, 'Bench Press')).toEqual([expect.objectContaining({ weightKg: 70, reps: 5 })])
+    expect(s().strengthLog.find((e) => e.sessionId === id)?.lightened).toBe(true)
+    // The next exercise targets its normal load again.
+    expect(screen.getByLabelText('Ağırlık')).toHaveValue('30')
   })
 })
 

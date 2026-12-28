@@ -3,6 +3,8 @@ import type { PersistedState } from '@/store'
 import type { ChecklistKey, DayName } from '@/types/plan'
 import type {
   ActiveSession,
+  FinishedSession,
+  SessionRecovery,
   CheckIn,
   DailyChecklist,
   DailyChecklistRecord,
@@ -429,6 +431,9 @@ function validateStrengthLog(raw: unknown, issues: Issues): StrengthLogEntry[] {
     if (updatedAt !== undefined) entry.updatedAt = updatedAt
     if (note !== undefined) entry.progressionNote = note
     if (splitFromSuperset !== undefined) entry.splitFromSuperset = splitFromSuperset
+    // Same as splitFromSuperset: `false` (written again in a normal session) is kept.
+    const lightened = optional(rec, 'lightened', path, (v): v is boolean => typeof v === 'boolean', 'boolean', issues)
+    if (lightened !== undefined) entry.lightened = lightened
     out.push(entry)
   }
   return out
@@ -540,6 +545,7 @@ function validateActiveSession(raw: unknown, issues: Issues): ActiveSession | un
       })
     }
   }
+  const recovery = validateRecovery(raw['recovery'], `${path}.recovery`, issues)
   if (
     !Number.isInteger(currentIndex) ||
     (currentIndex as number) < 0 ||
@@ -559,7 +565,70 @@ function validateActiveSession(raw: unknown, issues: Issues): ActiveSession | un
       : {}),
     currentIndex: currentIndex as number,
     startedAt,
+    ...(recovery && { recovery }),
   }
+}
+
+function validateRecovery(raw: unknown, path: string, issues: Issues): SessionRecovery | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (!isRecord(raw)) {
+    issues.add(path, 'object', raw)
+    return undefined
+  }
+  const level = raw['level']
+  const reasons = raw['reasons']
+  if (level !== 'hold' && level !== 'light') {
+    issues.add(`${path}.level`, 'hold | light', level)
+    return undefined
+  }
+  if (!Array.isArray(reasons) || reasons.length > 10 || !reasons.every(isName)) {
+    issues.add(`${path}.reasons`, `array(0..10) of strings ≤ ${MAX_NAME_CHARS} chars`, reasons)
+    return undefined
+  }
+  return { level, reasons }
+}
+
+/** Optional slice: absent in files written before sessions kept their start/finish times. */
+function validateFinishedSessions(raw: unknown, issues: Issues): Record<string, FinishedSession> {
+  const out: Record<string, FinishedSession> = {}
+  if (!isRecord(raw)) {
+    issues.add('state.finishedSessions', 'object', raw)
+    return out
+  }
+  const keys = Object.keys(raw)
+  if (keys.length > MAX_MAP_ENTRIES) {
+    issues.add('state.finishedSessions', `≤ ${MAX_MAP_ENTRIES} entries`, `${keys.length} entries`)
+    return out
+  }
+  for (const key of keys) {
+    const path = `state.finishedSessions["${key}"]`
+    if (FORBIDDEN_KEYS.has(key) || !isId(key)) {
+      issues.add(path, 'session id map key', key)
+      continue
+    }
+    const rec = raw[key]
+    if (!isRecord(rec)) {
+      issues.add(path, 'object', rec)
+      continue
+    }
+    if (rec['id'] !== key) {
+      issues.add(`${path}.id`, `"${key}" (must equal map key)`, rec['id'])
+      continue
+    }
+    if (!isIsoDate(rec['date'])) {
+      issues.add(`${path}.date`, 'YYYY-MM-DD', rec['date'])
+      continue
+    }
+    if (!isId(rec['planSessionId'])) {
+      issues.add(`${path}.planSessionId`, `string ≤ ${MAX_ID_CHARS} chars`, rec['planSessionId'])
+      continue
+    }
+    const startedAt = requireTimestamp(rec, 'startedAt', path, issues)
+    const finishedAt = requireTimestamp(rec, 'finishedAt', path, issues)
+    if (!startedAt || !finishedAt) continue
+    out[key] = { id: key, date: rec['date'], planSessionId: rec['planSessionId'], startedAt, finishedAt }
+  }
+  return out
 }
 
 /**
@@ -599,6 +668,9 @@ function validateState(raw: unknown, schemaVersion: number, issues: Issues): Per
         ? validateActiveSession(raw['activeSession'], issues)
         : undefined,
     _schemaVersion: SCHEMA_VERSION,
+    ...(raw['finishedSessions'] != null && {
+      finishedSessions: validateFinishedSessions(raw['finishedSessions'], issues),
+    }),
   }
 }
 

@@ -31,6 +31,13 @@ export function formatIncrease(target: NextTarget): string | undefined {
   return target.unit === 'seconds' ? `+${target.increaseBy} sn` : `+${target.increaseBy} tekrar`
 }
 
+/** A lowered target as a short badge text: "−%10" (deload or light load), "−%20" (fewer reps/seconds). */
+export function formatDecrease(target: NextTarget): string | undefined {
+  if (target.hint === 'light') return '−%10'
+  if (target.hint !== 'deload') return undefined
+  return target.unit === 'kg' ? '−%10' : '−%20'
+}
+
 /** The HR rule every run follows, from the plan's numbers. */
 export const RUN_HR_RULE = `Nabız ${plan.runRule.hrEasyMax} altı; ${plan.runRule.hrWalkAbove}'yi geçerse yürü`
 

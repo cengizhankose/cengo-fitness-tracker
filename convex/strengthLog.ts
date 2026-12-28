@@ -1,20 +1,8 @@
 import { v } from 'convex/values'
 import { mutation, query } from './_generated/server'
-import { strengthSet } from './validators'
+import { strengthLogFields } from './validators'
 import { touchSyncState, syncSecretArg } from './lib'
 import { requireSyncSecret } from './auth'
-
-const record = {
-  id: v.string(),
-  date: v.string(),
-  exerciseName: v.string(),
-  sets: v.array(strengthSet),
-  sessionId: v.optional(v.string()),
-  progressionNote: v.optional(v.string()),
-  splitFromSuperset: v.optional(v.boolean()),
-  createdAt: v.string(),
-  updatedAt: v.string(), // effective: client sends record.updatedAt ?? record.createdAt
-}
 
 export const pull = query({
   args: { updatedSince: v.optional(v.string()), ...syncSecretArg },
@@ -35,6 +23,7 @@ export const pull = query({
         sessionId,
         progressionNote,
         splitFromSuperset,
+        lightened,
         createdAt,
         updatedAt,
       }) => ({
@@ -45,6 +34,7 @@ export const pull = query({
         sessionId,
         progressionNote,
         splitFromSuperset,
+        lightened,
         createdAt,
         updatedAt,
       }),
@@ -53,7 +43,7 @@ export const pull = query({
 })
 
 export const upsertBatch = mutation({
-  args: { records: v.array(v.object(record)), ...syncSecretArg },
+  args: { records: v.array(v.object(strengthLogFields)), ...syncSecretArg },
   handler: async (ctx, { records, syncSecret }) => {
     requireSyncSecret(ctx, syncSecret)
     let latest: string | undefined

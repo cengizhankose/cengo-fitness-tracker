@@ -9,12 +9,13 @@ import { blocksForDate, sessionById, sessionExercises } from '@/lib/plan'
 import type { WeekDayOverview } from '@/lib/week'
 import { useActiveSession, useStrengthLog } from '@/store/selectors'
 import type { DayBlock, RunBlock, Session } from '@/types/plan'
-import type { IsoDate } from '@/types/userData'
+import type { IsoDate, RecoveryLevel } from '@/types/userData'
 import { BlockRow } from './BlockRow'
 import { LoggedToday } from './LoggedToday'
 import {
   RUN_HR_RULE,
   activeSessionProgress,
+  formatDecrease,
   formatIncrease,
   formatTarget,
   loggedTitle,
@@ -28,13 +29,15 @@ export interface TodayTrainingProps {
   today: IsoDate
   /** Today's entry of the week overview (done flags for run/football rows). */
   day?: WeekDayOverview
+  /** Today's readiness adjustment from Garmin; the start card's targets follow it. */
+  recovery?: RecoveryLevel
 }
 
 /**
  * Today's training: the main card (start / resume / done for strength days, the run on
  * Sunday, the two alternatives on Saturday) plus compact rows for the day's other blocks.
  */
-export function TodayTraining({ today, day }: TodayTrainingProps) {
+export function TodayTraining({ today, day, recovery }: TodayTrainingProps) {
   const strengthLog = useStrengthLog()
   const active = useActiveSession()
   const start = useStartSession()
@@ -101,7 +104,9 @@ export function TodayTraining({ today, day }: TodayTrainingProps) {
       </Card>
     )
   } else if (daySession) {
-    main = <StartCard session={daySession} onStart={() => start(daySession.id)} onPick={openPicker} />
+    main = (
+      <StartCard session={daySession} recovery={recovery} onStart={() => start(daySession.id)} onPick={openPicker} />
+    )
   } else if (blocks.length > 0 && blocks.every((b) => b.optional)) {
     main = (
       <Card
@@ -155,21 +160,22 @@ export function TodayTraining({ today, day }: TodayTrainingProps) {
 
 interface StartCardProps {
   session: Session
+  recovery?: RecoveryLevel
   onStart: () => void
   onPick: () => void
 }
 
 /** Today's session before it starts: title, duration, exercise count, the first targets and the start button. */
-function StartCard({ session, onStart, onPick }: StartCardProps) {
+function StartCard({ session, recovery, onStart, onPick }: StartCardProps) {
   const strengthLog = useStrengthLog()
   const exercises = useMemo(() => sessionExercises(session), [session])
   const preview = useMemo(
     () =>
       exercises.slice(0, PREVIEW_COUNT).map((ex) => ({
         name: ex.name,
-        target: nextTarget(ex, exerciseSummary(strengthLog, ex.name)),
+        target: nextTarget(ex, exerciseSummary(strengthLog, ex.name), { recovery }),
       })),
-    [exercises, strengthLog],
+    [exercises, strengthLog, recovery],
   )
   const more = exercises.length - preview.length
 
@@ -183,13 +189,18 @@ function StartCard({ session, onStart, onPick }: StartCardProps) {
         <ul className="flex flex-col gap-2" aria-label="Bugünün hedefleri">
           {preview.map(({ name, target }) => {
             const increase = formatIncrease(target)
+            const decrease = formatDecrease(target)
             return (
-              <li key={name} className="flex items-center justify-between gap-3">
-                <span className="min-w-0 truncate text-base">{name}</span>
-                <span className="flex shrink-0 items-center gap-2">
-                  {increase && <Badge tone="accent">{increase}</Badge>}
-                  <span className="num text-num-sm">{formatTarget(target)}</span>
+              <li key={name} className="flex flex-col gap-0.5">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate text-base">{name}</span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    {increase && <Badge tone="accent">{increase}</Badge>}
+                    {decrease && <Badge>{decrease}</Badge>}
+                    <span className="num text-num-sm">{formatTarget(target)}</span>
+                  </span>
                 </span>
+                {target.hint === 'deload' && <span className="text-sm text-text-muted">{target.reason}</span>}
               </li>
             )
           })}

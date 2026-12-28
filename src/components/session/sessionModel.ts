@@ -2,8 +2,10 @@
 // (plan order, supersets grouped unless split for this session, added exercises last) and where
 // the cursor goes after a set.
 
-import { formatNumber, formatSet } from '@/lib/format'
+import { formatNumber, formatSet, kg } from '@/lib/format'
 import { sessionExercises } from '@/lib/plan'
+import { recordLabel } from '@/lib/records'
+import type { SetRecord } from '@/lib/records'
 import type { ExerciseUnit, PlanExercise, Session } from '@/types/plan'
 import type { SetKind, StrengthSet } from '@/types/userData'
 
@@ -131,6 +133,24 @@ export function nextExerciseIndex(
 export function formatLoggedSet(set: Pick<StrengthSet, 'weightKg' | 'reps' | 'rpe'>, unit: ExerciseUnit): string {
   const base = formatSet(set, unit)
   return set.rpe != null ? `${base} · RPE ${formatNumber(set.rpe)}` : base
+}
+
+/** "Rekor · Ağırlık, e1RM" for a set that broke records; undefined otherwise. */
+export function recordBadgeText(records: readonly SetRecord[] | undefined, unit: ExerciseUnit): string | undefined {
+  if (!records || records.length === 0) return undefined
+  return `Rekor · ${records.map((r) => recordLabel(r.kind, unit)).join(', ')}`
+}
+
+/** A record's value: "85 kg" ("+5 kg" added to bodyweight), "e1RM 99,2 kg", "16 tekrar", "50 sn". */
+export function formatRecordValue(record: Pick<SetRecord, 'kind' | 'value'>, unit: ExerciseUnit): string {
+  switch (record.kind) {
+    case 'weight':
+      return unit === 'bodyweight' ? `+${kg(record.value)}` : kg(record.value)
+    case 'e1rm':
+      return `e1RM ${kg(record.value)}`
+    case 'reps':
+      return unit === 'seconds' ? `${record.value} sn` : `${record.value} tekrar`
+  }
 }
 
 /** Rest after a logged set, in seconds: two minutes after a working set, one after a warmup. */

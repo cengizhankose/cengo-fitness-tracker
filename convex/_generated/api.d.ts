@@ -16,6 +16,7 @@ import type * as checklist from "../checklist.js";
 import type * as garminDaily from "../garminDaily.js";
 import type * as lib from "../lib.js";
 import type * as marathonStatus from "../marathonStatus.js";
+import type * as nutritionDaily from "../nutritionDaily.js";
 import type * as runLog from "../runLog.js";
 import type * as strengthLog from "../strengthLog.js";
 import type * as syncState from "../syncState.js";
@@ -36,6 +37,7 @@ declare const fullApi: ApiFromModules<{
   garminDaily: typeof garminDaily;
   lib: typeof lib;
   marathonStatus: typeof marathonStatus;
+  nutritionDaily: typeof nutritionDaily;
   runLog: typeof runLog;
   strengthLog: typeof strengthLog;
   syncState: typeof syncState;

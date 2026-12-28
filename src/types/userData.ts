@@ -67,6 +67,13 @@ export interface StrengthLogEntry {
    * explicitly because a sync upsert patches fields and never removes one. Absent = as planned.
    */
   splitFromSuperset?: boolean
+  /**
+   * Written while the running session was lightened for poor recovery (ActiveSession.recovery
+   * level 'light'). Progression ignores such entries: they are neither a stall day nor the
+   * reference load. `false` = the entry was written again in a normal session, written explicitly
+   * because a sync upsert patches fields and never removes one. Absent = normal.
+   */
+  lightened?: boolean
   createdAt: IsoTimestamp
 }
 
@@ -91,12 +98,40 @@ export interface ActiveSession {
   startedAt: IsoTimestamp
   /** The rest countdown after the last logged set; absent when not resting. */
   rest?: RestTimer
+  /**
+   * Recovery adjustment decided once when the session started (Garmin readiness), so it
+   * cannot change mid-workout. Absent = normal; the user can switch back to normal.
+   */
+  recovery?: SessionRecovery
+}
+
+/** 'hold' = no weight increases today; 'light' = also working loads × 0.9 (kg exercises). */
+export type RecoveryLevel = 'hold' | 'light'
+
+export interface SessionRecovery {
+  level: RecoveryLevel
+  /** Readable reasons with numbers, e.g. "HRV 48 ms, normalin 63". */
+  reasons: string[]
 }
 
 /** A rest countdown on wall-clock times, so it survives a reload or a backgrounded PWA. */
 export interface RestTimer {
   startedAt: IsoTimestamp
   endsAt: IsoTimestamp
+}
+
+/**
+ * What a finished session leaves behind beyond its log entries: the part of its summary that
+ * cannot be derived from `strengthLog` (which plan session it was, when it started and ended).
+ * Keyed by the session id the entries carry.
+ */
+export interface FinishedSession {
+  id: string
+  date: IsoDate
+  /** A plan `SessionId`, or 'free'. */
+  planSessionId: string
+  startedAt: IsoTimestamp
+  finishedAt: IsoTimestamp
 }
 
 // ---- Run log ----

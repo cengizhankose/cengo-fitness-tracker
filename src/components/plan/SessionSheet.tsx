@@ -64,6 +64,7 @@ function ExerciseRow({
           </Badge>
         )}
       </p>
+      {target.reason && <p className="text-sm text-text-muted">{target.reason}</p>}
       <p className="text-sm text-text-muted">
         {top && summary.last ? (
           <>

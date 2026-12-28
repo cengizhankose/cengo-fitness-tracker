@@ -88,7 +88,12 @@ describe('export → import round trip', () => {
     const original: PersistedState = {
       ...populated,
       // `false` (split, then rejoined) must survive too: sync can only overwrite the field.
-      strengthLog: populated.strengthLog.map((e) => ({ ...e, splitFromSuperset: e.id === 's2' })),
+      // Same for `lightened` (written in a lightened session, then again in a normal one).
+      strengthLog: populated.strengthLog.map((e) => ({
+        ...e,
+        splitFromSuperset: e.id === 's2',
+        lightened: e.id === 's2',
+      })),
       activeSession: {
         id: 'session-1',
         date: '2026-11-16',
@@ -97,6 +102,16 @@ describe('export → import round trip', () => {
         splitExercises: ['Incline Dumbbell Press', 'Lat Pulldown'],
         currentIndex: 1,
         startedAt: '2026-11-16T18:00:00.000Z',
+        recovery: { level: 'light', reasons: ['HRV 48 ms, normalin 63', 'Dinlenik nabız 58, normalin 51'] },
+      },
+      finishedSessions: {
+        'session-0': {
+          id: 'session-0',
+          date: '2026-11-15',
+          planSessionId: 'pull',
+          startedAt: '2026-11-15T06:30:00.000Z',
+          finishedAt: '2026-11-15T07:25:00.000Z',
+        },
       },
     }
     resetStore(original)
@@ -144,6 +159,10 @@ describe('export → import round trip', () => {
     expect(s2?.updatedAt).toBe('2026-11-16T07:25:00.000Z')
     expect(s2?.splitFromSuperset).toBe(true)
     expect(restored.strengthLog.find((e) => e.id === 's1')?.splitFromSuperset).toBe(false)
+    expect(s2?.lightened).toBe(true)
+    expect(restored.strengthLog.find((e) => e.id === 's1')?.lightened).toBe(false)
+    expect(restored.activeSession?.recovery).toEqual(original.activeSession?.recovery)
+    expect(restored.finishedSessions).toEqual(original.finishedSessions)
     expect(restored.checklist['2026-11-16']?.autoWorkout).toBe(true)
     expect(restored.checklist['2026-11-15']?.items).toEqual({
       completedWorkout: true,

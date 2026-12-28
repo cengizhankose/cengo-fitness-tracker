@@ -334,6 +334,171 @@ describe('nextTarget', () => {
   })
 })
 
+describe('nextTarget — plateau and deload', () => {
+  type Day = [weightKg: number, reps: number, rpe?: number, over?: Partial<StrengthLogEntry>]
+  /** One single-set entry per day, oldest first, on consecutive Mondays. */
+  const history = (name: string, days: Day[]): StrengthLogEntry[] =>
+    days.map(([weightKg, reps, rpe, over], i) => {
+      const date = `2026-0${1 + Math.floor(i / 4)}-${String(5 + (i % 4) * 7).padStart(2, '0')}`
+      return entry(name, [{ weightKg, reps, rpe }], { date, ...over })
+    })
+  const target = (name: string, days: Day[], recovery?: 'hold' | 'light') =>
+    nextTarget(findPlanExercise(name), exerciseSummary(history(name, days), name), { recovery })
+  /** Bench Press (1 × 5): a best of 82,5 × 5, then three hard days that never beat it. */
+  const STALLED: Day[] = [
+    [80, 5, 8],
+    [82.5, 5, 9],
+    [82.5, 4, 9],
+    [82.5, 5, 9],
+    [82.5, 4, 10],
+  ]
+
+  it('deloads a stalled kg exercise to last × 0.9 rounded down to 2.5 kg, same reps, with the reason', () => {
+    expect(target('Bench Press', STALLED)).toMatchObject({
+      hint: 'deload',
+      weightKg: 72.5,
+      reps: 5,
+      reason: '3 antrenmandır zor geçti, bu sefer %10 hafif',
+    })
+  })
+
+  it('needs at least 4 training days and 3 hard days in a row', () => {
+    expect(target('Bench Press', STALLED.slice(2))).toMatchObject({ hint: 'hold', weightKg: 82.5 })
+    expect(target('Bench Press', [...STALLED.slice(0, 4), [82.5, 5, 8]])).toMatchObject({ hint: 'hold' })
+  })
+
+  it('a new best e1RM inside the 3 hard days is progress, not a stall', () => {
+    expect(target('Bench Press', [[80, 5, 8], [82.5, 5, 9], [85, 4, 9], [82.5, 4, 9]])).toMatchObject({
+      hint: 'hold',
+      weightKg: 82.5,
+    })
+  })
+
+  it('is always strictly lower, also for light loads', () => {
+    expect(target('Lateral Raise', [[10, 15, 8], [10, 15, 9], [10, 14, 9], [10, 15, 9]])).toMatchObject({
+      hint: 'deload',
+      weightKg: 7.5,
+      reps: 15,
+    })
+  })
+
+  it('no loop: a deload day ends the stall, the increase rule climbs back, 3 new hard days deload again', () => {
+    const deloaded: Day[] = [...STALLED, [72.5, 5, 6]]
+    expect(target('Bench Press', deloaded)).toMatchObject({ hint: 'increase', weightKg: 75 })
+    expect(target('Bench Press', [...deloaded, [75, 5, 9], [75, 4, 9]])).toMatchObject({ hint: 'hold', weightKg: 75 })
+    expect(target('Bench Press', [...deloaded, [75, 5, 9], [75, 4, 9], [75, 4, 9]])).toMatchObject({
+      hint: 'deload',
+      weightKg: 67.5,
+    })
+  })
+
+  it('a deload day even at a hard RPE ends the stall', () => {
+    expect(target('Bench Press', [...STALLED, [75, 5, 9]])).toMatchObject({ hint: 'hold', weightKg: 75 })
+  })
+
+  it('bodyweight: ~20% fewer reps at the same load; the lighter day ends the stall', () => {
+    const pushUps: Day[] = [[0, 15, 6], [0, 14, 9], [0, 13, 9], [0, 14, 9]]
+    expect(target('Push Up', pushUps)).toMatchObject({
+      hint: 'deload',
+      weightKg: 0,
+      reps: 11,
+      reason: '3 antrenmandır zor geçti, bu sefer %20 az tekrar',
+    })
+    expect(target('Push Up', [...pushUps, [0, 11, 6]])).toMatchObject({ hint: 'hold', reps: 15 })
+  })
+
+  it('seconds: ~20% shorter, never below 1', () => {
+    expect(target('Plank', [[0, 45, 6], [0, 45, 9], [0, 45, 9], [0, 45, 9]])).toMatchObject({
+      hint: 'deload',
+      reps: 36,
+      reason: '3 antrenmandır zor geçti, bu sefer %20 kısa',
+    })
+    expect(target('Pull Up', [[0, 1, 9], [0, 1, 9], [0, 1, 9], [0, 1, 10]])).toMatchObject({
+      hint: 'deload',
+      reps: 1,
+    })
+  })
+
+  it('a lightened day is neither a stall day nor the reference: the target returns to the last normal load', () => {
+    const light = { lightened: true }
+    expect(target('Bench Press', [[80, 5, 8], [72.5, 5, 6, light]])).toMatchObject({ hint: 'hold', weightKg: 80 })
+    expect(target('Bench Press', [[80, 5, 8], [72.5, 5, 6, light], [80, 5, 7]])).toMatchObject({
+      hint: 'increase',
+      weightKg: 82.5,
+    })
+    // A lightened day would read as a deload day and end the stall; it is skipped instead.
+    const stalledAroundLight: Day[] = [
+      [80, 5, 8],
+      [82.5, 5, 9],
+      [82.5, 4, 9],
+      [72.5, 4, 9, light],
+      [82.5, 5, 9],
+      [82.5, 4, 10],
+    ]
+    expect(target('Bench Press', stalledAroundLight)).toMatchObject({ hint: 'deload', weightKg: 72.5 })
+  })
+})
+
+describe('nextTarget — recovery', () => {
+  const target = (name: string, log: StrengthLogEntry[], recovery: 'hold' | 'light') =>
+    nextTarget(findPlanExercise(name), exerciseSummary(log, name), { recovery })
+  const one = (name: string, weightKg: number, reps: number, rpe?: number) => [
+    entry(name, [{ weightKg, reps, rpe }]),
+  ]
+
+  it("'hold' turns an increase into a repeat with the reason, and leaves other targets alone", () => {
+    expect(target('Bench Press', one('Bench Press', 80, 5, 7), 'hold')).toMatchObject({
+      hint: 'hold',
+      weightKg: 80,
+      reps: 5,
+      increaseBy: undefined,
+      reason: 'Toparlanma düşük, bugün artış yok',
+    })
+    expect(target('Push Up', one('Push Up', 0, 15, 6), 'hold')).toMatchObject({ hint: 'hold', reps: 15 })
+    const hard = one('Bench Press', 80, 5, 8)
+    expect(target('Bench Press', hard, 'hold')).toEqual(nextTarget(findPlanExercise('Bench Press'), exerciseSummary(hard, 'Bench Press')))
+  })
+
+  it("'light' lowers kg loads × 0.9 rounded down to 2.5 kg, never raises, keeps bodyweight/seconds", () => {
+    expect(target('Bench Press', one('Bench Press', 80, 5, 7), 'light')).toMatchObject({
+      hint: 'light',
+      weightKg: 70,
+      reps: 5,
+      reason: 'Toparlanma düşük, bugün %10 hafif',
+    })
+    expect(target('Bench Press', [], 'light')).toMatchObject({ hint: 'light', weightKg: 70 })
+    expect(target('Plank', one('Plank', 0, 45, 6), 'light')).toMatchObject({ hint: 'hold', reps: 45 })
+  })
+
+  it('never stacks two cuts: a deload wins over a light day and says so', () => {
+    const log = [
+      [80, 5, 8],
+      [82.5, 5, 9],
+      [82.5, 4, 9],
+      [82.5, 5, 9],
+      [82.5, 4, 10],
+    ].map(([weightKg, reps, rpe], i) =>
+      entry('Bench Press', [{ weightKg: weightKg!, reps: reps!, rpe }], { date: `2026-02-0${i + 1}` }),
+    )
+    expect(target('Bench Press', log, 'light')).toMatchObject({
+      hint: 'deload',
+      weightKg: 72.5,
+      reason: '3 antrenmandır zor geçti, bu sefer %10 hafif, toparlanma için ayrıca azaltılmadı',
+    })
+  })
+})
+
+describe('ExerciseDay.lightened', () => {
+  it('is true only when every entry with a working set that day was lightened', () => {
+    const lightOnly = [entry('Bench Press', [{ weightKg: 70, reps: 5 }], { lightened: true })]
+    expect(exerciseHistory(lightOnly, 'Bench Press')[0]!.lightened).toBe(true)
+    const mixed = [...lightOnly, entry('Bench Press', [{ weightKg: 80, reps: 5 }])]
+    expect(exerciseHistory(mixed, 'Bench Press')[0]!.lightened).toBe(false)
+    const rewritten = [entry('Bench Press', [{ weightKg: 80, reps: 5 }], { lightened: false })]
+    expect(exerciseHistory(rewritten, 'Bench Press')[0]!.lightened).toBe(false)
+  })
+})
+
 describe('sessionProgress', () => {
   const pull = sessionById('pull')!
 

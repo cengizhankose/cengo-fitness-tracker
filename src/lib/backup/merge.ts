@@ -324,6 +324,12 @@ export function mergeState(
     strengthLog,
     runLog,
     activeSession: replace ? incoming.activeSession : local.activeSession ?? incoming.activeSession,
+    // Session records never change once written: a merge keeps every id, local first.
+    finishedSessions: replace
+      ? incoming.finishedSessions
+      : local.finishedSessions || incoming.finishedSessions
+        ? { ...incoming.finishedSessions, ...local.finishedSessions }
+        : undefined,
     _schemaVersion: local._schemaVersion,
   }
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { useStore, SCHEMA_VERSION } from '@/store'
 import { setKind } from '@/lib/exerciseStats'
+import type { StrengthSet } from '@/types/userData'
 
 const DATE = '2026-08-03'
 const NAMES = ['Bench', 'Row', 'Curl']
@@ -409,6 +410,65 @@ describe('updateStrengthEntry inside a running session', () => {
     // finishSession still decides, and it ticks the session's own date.
     expect(s().finishSession()).toBe(true)
     expect(s().checklist[DATE]?.items.completedWorkout).toBe(true)
+  })
+})
+
+describe('recovery-adjusted session', () => {
+  const LIGHT = { level: 'light' as const, reasons: ['HRV 48 ms, normalin 63', 'Dinlenik nabız 58, normalin 51'] }
+  const W = (weightKg: number): StrengthSet => ({ weightKg, reps: 5, kind: 'working' })
+  const write = (sessionId: string, exerciseName: string, sets: StrengthSet[]) =>
+    s().upsertSessionSets({ sessionId, date: DATE, exerciseName, sets })
+  const entry = (name: string) => s().strengthLog.find((e) => e.exerciseName === name)
+
+  it('stores the level decided at start, and a normal start stores none', () => {
+    s().startSession(DATE, 'pull', NAMES, LIGHT)
+    expect(s().activeSession?.recovery).toEqual(LIGHT)
+    s().discardSession()
+    s().startSession(DATE, 'pull', NAMES)
+    expect(s().activeSession).not.toHaveProperty('recovery')
+  })
+
+  it('marks entries written while light; switching back to normal leaves logged sets untouched', () => {
+    const id = s().startSession(DATE, 'pull', NAMES, LIGHT)
+    write(id, 'Bench', [W(70)])
+    expect(entry('Bench')?.lightened).toBe(true)
+    const before = entry('Bench')
+
+    s().clearSessionRecovery()
+    expect(s().activeSession).not.toHaveProperty('recovery')
+    expect(entry('Bench')).toBe(before)
+
+    // A correction keeps the mark; new entries are normal.
+    write(id, 'Bench', [W(72.5)])
+    expect(entry('Bench')?.lightened).toBe(true)
+    write(id, 'Row', [W(50)])
+    expect(entry('Row')).not.toHaveProperty('lightened')
+    // An added normal set makes the entry normal work, written as an explicit false.
+    write(id, 'Bench', [W(72.5), W(80)])
+    expect(entry('Bench')?.lightened).toBe(false)
+  })
+
+  it('a hold session marks nothing', () => {
+    const id = s().startSession(DATE, 'pull', NAMES, { level: 'hold', reasons: ['HRV 48 ms, normalin 63'] })
+    write(id, 'Bench', [W(80)])
+    expect(entry('Bench')).not.toHaveProperty('lightened')
+  })
+})
+
+describe('finished session record', () => {
+  it('keeps plan session, start and finish of a session that logged a set', () => {
+    const id = s().startSession(DATE, 'pull', NAMES)
+    const startedAt = s().activeSession!.startedAt
+    s().upsertSessionSets({ sessionId: id, date: DATE, exerciseName: 'Bench', sets: [{ weightKg: 40, reps: 8, kind: 'warmup' }] })
+    s().finishSession()
+    expect(s().finishedSessions?.[id]).toMatchObject({ id, date: DATE, planSessionId: 'pull', startedAt })
+    expect(s().finishedSessions![id]!.finishedAt >= startedAt).toBe(true)
+  })
+
+  it('leaves nothing for a session without sets', () => {
+    s().startSession(DATE, 'pull', NAMES)
+    s().finishSession()
+    expect(s().finishedSessions).toBeUndefined()
   })
 })
 

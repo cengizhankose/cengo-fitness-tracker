@@ -1,14 +1,39 @@
+import { useMemo } from 'react'
+import { MaintenanceCard } from '@/components/nutrition/MaintenanceCard'
+import { RecentDaysCard } from '@/components/nutrition/RecentDaysCard'
+import { TodayIntakeCard } from '@/components/nutrition/TodayIntakeCard'
 import { Badge, Card, Screen, SectionTitle, Stat, StatGrid } from '@/components/ui'
+import { toLocalISODate } from '@/lib/dates'
+import { garminBurnAverage, maintenanceEstimate } from '@/lib/energy'
 import { formatMinPlus, formatNumber, formatRange } from '@/lib/format'
 import { plan } from '@/lib/plan'
+import { useGarminDailyStore } from '@/store/garminDaily'
+import { useNutritionDailyStore } from '@/store/nutritionDaily'
+import { useCheckIns } from '@/store/selectors'
 
-/** Nutrition and supplements of the plan: daily targets, meals, eating out, supplements, sleep. */
+/**
+ * What was eaten (kaloli-bot): today's totals and meals, the last 7 days and the real
+ * maintenance estimate; then the plan: daily targets, meals, eating out, supplements, sleep.
+ */
 export function NutritionScreen() {
   const { targets, meals, eatingOut } = plan.nutrition
   const { items: supplements, avoid } = plan.supplements
+  const today = toLocalISODate()
+  const nutritionDays = useNutritionDailyStore((s) => s.days)
+  const garminDays = useGarminDailyStore((s) => s.days)
+  const checkIns = useCheckIns()
+  const estimate = useMemo(
+    () => maintenanceEstimate(Object.values(nutritionDays), checkIns, today),
+    [nutritionDays, checkIns, today],
+  )
+  const garmin = useMemo(() => garminBurnAverage(Object.values(garminDays), today), [garminDays, today])
 
   return (
     <Screen title="Beslenme ve takviye" back="/plan">
+      <TodayIntakeCard day={nutritionDays[today]} />
+      <RecentDaysCard days={nutritionDays} today={today} />
+      <MaintenanceCard estimate={estimate} garmin={garmin} today={today} />
+
       <Card title="Günlük hedef">
         <StatGrid cols={3}>
           <Stat label="Kalori" value={formatNumber(targets.caloriesKcal)} unit="kcal" />

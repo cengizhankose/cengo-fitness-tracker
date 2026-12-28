@@ -56,6 +56,23 @@ export const strengthSet = v.object({
   kind: v.optional(setKind),
 })
 
+/**
+ * Mirrors src/types/userData.ts StrengthLogEntry (with the effective `updatedAt`). Optional
+ * flags are sent as `false` when switched off, because an upsert patches and never removes a field.
+ */
+export const strengthLogFields = {
+  id: v.string(),
+  date: v.string(),
+  exerciseName: v.string(),
+  sets: v.array(strengthSet),
+  sessionId: v.optional(v.string()),
+  progressionNote: v.optional(v.string()),
+  splitFromSuperset: v.optional(v.boolean()),
+  lightened: v.optional(v.boolean()),
+  createdAt: v.string(),
+  updatedAt: v.string(), // effective: client sends record.updatedAt ?? record.createdAt
+}
+
 /** Server-only table shape (the client no longer syncs it; rows are retained). */
 export const marathonStatus = v.union(v.literal('completed'), v.literal('skipped'))
 
@@ -153,4 +170,26 @@ export const garminDailyFields = {
   trainingStatus: v.optional(v.string()),
   weightKg: v.optional(v.number()),
   updatedAt: v.string(),
+}
+
+/** Mirrors src/types/nutritionDaily.ts NutritionMeal. */
+export const nutritionMeal = v.object({
+  /** Local wall-clock "HH:mm" (Europe/Istanbul). */
+  time: v.string(),
+  name: v.string(),
+  kcal: v.number(),
+  proteinG: v.optional(v.number()),
+})
+
+/**
+ * Mirrors src/types/nutritionDaily.ts NutritionDay without `updatedAt`, which the server stamps
+ * when it writes a day. One day of the owner's kaloli-bot entries, pushed by kalori_sync.py.
+ */
+export const nutritionDayFields = {
+  date: v.string(),
+  kcal: v.number(),
+  proteinG: v.optional(v.number()),
+  carbsG: v.optional(v.number()),
+  fatG: v.optional(v.number()),
+  meals: v.array(nutritionMeal),
 }

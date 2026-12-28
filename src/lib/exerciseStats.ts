@@ -5,7 +5,7 @@
 import { canonicalExerciseName, findPlanExercise, planExerciseNames, sessionExercises } from '@/lib/plan'
 import { regionOf, type RegionKey } from '@/lib/exerciseGroups'
 import type { ExerciseUnit, PlanExercise, Session } from '@/types/plan'
-import type { IsoDate, StrengthLogEntry, StrengthSet } from '@/types/userData'
+import type { IsoDate, RecoveryLevel, StrengthLogEntry, StrengthSet } from '@/types/userData'
 
 type Kind = NonNullable<StrengthSet['kind']>
 
@@ -66,6 +66,11 @@ export interface ExerciseDay {
   entryIds: string[]
   /** Planned in a superset, done on its own that day. */
   splitFromSuperset: boolean
+  /**
+   * Every entry with a working set that day was written in a lightened session (see
+   * StrengthLogEntry.lightened): progression reads past such a day.
+   */
+  lightened: boolean
 }
 
 /** Compare by weight, then reps: > 0 when `a` is the better set. */
@@ -114,7 +119,13 @@ function buildDay(date: IsoDate, exerciseName: string, entries: StrengthLogEntry
     e1rm: best,
     entryIds: ordered.map((e) => e.id),
     splitFromSuperset: ordered.some((e) => e.splitFromSuperset === true),
+    lightened: lightenedDay(ordered),
   }
+}
+
+function lightenedDay(entries: readonly StrengthLogEntry[]): boolean {
+  const working = entries.filter((e) => e.sets.some((s) => setKind(s) === 'working'))
+  return working.length > 0 && working.every((e) => e.lightened === true)
 }
 
 /**
@@ -281,8 +292,24 @@ const BODYWEIGHT_STEP_REPS = 1
 /** Seconds increase suggested for timed exercises. */
 const SECONDS_STEP = 5
 
-/** Why the target is what it is: no history yet, raise it, or repeat. */
-export type TargetHint = 'first' | 'increase' | 'hold'
+/** Top-set RPE at or above which a training day counts as hard. */
+export const HARD_RPE = 9
+/** Hard training days in a row (without a new best) that make an exercise stalled. */
+export const STALL_DAYS = 3
+/** A day whose top load is at most this share of the previous training day's is a deload day. */
+const DELOAD_DAY_SHARE = 0.925
+/** Deload load for kg exercises: last weight × this, rounded down to the plate step. */
+const DELOAD_LOAD_SHARE = 0.9
+/** Deload reps/seconds for bodyweight and timed exercises: last reps × this, at least 1. */
+const DELOAD_REPS_SHARE = 0.8
+/** Working load on a lightened (poor recovery) day: × this, rounded down to the plate step. */
+const LIGHT_LOAD_SHARE = 0.9
+
+/**
+ * Why the target is what it is: no history yet, raise it, repeat, back off after a stall
+ * ('deload'), or a lighter load because recovery is poor today ('light').
+ */
+export type TargetHint = 'first' | 'increase' | 'hold' | 'deload' | 'light'
 
 /** Today's target for an exercise (see nextTarget). */
 export interface NextTarget {
@@ -297,60 +324,190 @@ export interface NextTarget {
   increaseBy?: number
   /** The set this target is based on. */
   basedOn?: LoggedSet
+  /**
+   * One readable sentence for 'deload', 'light' and a hold forced by recovery, e.g.
+   * "3 antrenmandır zor geçti, bu sefer %10 hafif". Absent for the plain hints.
+   */
+  reason?: string
+}
+
+/** Inputs to nextTarget beyond the exercise's own history. */
+export interface TargetOptions {
+  /**
+   * Today's recovery adjustment (feature: lighter session on poor recovery). 'hold' = no
+   * increases; 'light' = no increases and kg loads × 0.9. Absent = normal.
+   */
+  recovery?: RecoveryLevel
+}
+
+/** `kg` rounded down to the plate step (the small epsilon keeps 72.5 from becoming 70). */
+function plateFloor(kg: number): number {
+  return Math.max(Math.floor(kg / PLATE_STEP + 1e-9) * PLATE_STEP, 0)
+}
+
+/** Missed the plan's target reps, or the top set was at RPE ≥ 9. Judged on the top set. */
+function isHardDay(day: ExerciseDay, targetReps: number | undefined): boolean {
+  const top = day.topSet!
+  return (targetReps != null && top.reps < targetReps) || (top.rpe != null && top.rpe >= HARD_RPE)
 }
 
 /**
- * Today's target for an exercise:
+ * A deliberate back-off against the previous training day: the top load at most 92.5% of the
+ * previous one. Unloaded bodyweight and timed work have no load to compare, so there the top
+ * reps/seconds count instead, and only when the day was not a max effort (RPE < 9), so a day
+ * that simply went badly is not mistaken for a deload.
+ */
+function isDeloadDay(day: ExerciseDay, previous: ExerciseDay, unit: ExerciseUnit): boolean {
+  const top = day.topSet!
+  const prev = previous.topSet!
+  if (prev.weightKg > 0 && top.weightKg <= prev.weightKg * DELOAD_DAY_SHARE) return true
+  if (unit === 'kg') return false
+  return top.reps <= prev.reps * DELOAD_DAY_SHARE && !(top.rpe != null && top.rpe >= HARD_RPE)
+}
+
+/** What a new best is measured in: e1RM for kg exercises, the best reps/seconds otherwise. */
+function bestMeasure(day: ExerciseDay, unit: ExerciseUnit): number | undefined {
+  if (unit === 'kg') return day.e1rm
+  return Math.max(...day.workingSets.map((s) => s.reps))
+}
+
+/**
+ * Stalled: the last 3 training days (newest first in `training`) were all hard, none of them is
+ * a deload day, and none beat the best reached before them. Needs at least 4 training days.
+ * Requiring the 3 days to contain no deload day means a deload ends the stall, and the next
+ * deload can only come after 3 new hard days.
+ */
+function isStalled(training: readonly ExerciseDay[], unit: ExerciseUnit, targetReps: number | undefined): boolean {
+  if (training.length < STALL_DAYS + 1) return false
+  const recent = training.slice(0, STALL_DAYS)
+  if (!recent.every((day) => isHardDay(day, targetReps))) return false
+  if (recent.some((day, i) => isDeloadDay(day, training[i + 1]!, unit))) return false
+  let bestBefore: number | undefined
+  for (const day of training.slice(STALL_DAYS)) {
+    const m = bestMeasure(day, unit)
+    if (m != null && (bestBefore == null || m > bestBefore)) bestBefore = m
+  }
+  if (bestBefore == null) return false
+  return recent.every((day) => {
+    const m = bestMeasure(day, unit)
+    return m == null || m <= bestBefore
+  })
+}
+
+const LIGHT_REASON = 'Toparlanma düşük, bugün %10 hafif'
+const HOLD_REASON = 'Toparlanma düşük, bugün artış yok'
+
+/** A kg target lowered for poor recovery; unchanged (undefined) when it cannot go lower. */
+function lightened(target: NextTarget): NextTarget | undefined {
+  if (target.unit !== 'kg' || target.weightKg == null) return undefined
+  const weightKg = plateFloor(target.weightKg * LIGHT_LOAD_SHARE)
+  if (weightKg <= 0 || weightKg >= target.weightKg) return undefined
+  return { ...target, hint: 'light', weightKg, increaseBy: undefined, reason: LIGHT_REASON }
+}
+
+/**
+ * Today's target for an exercise. Days written in a lightened session are read past: they
+ * are never the reference, so the target returns to the last normal working weight.
  * - 'first' — no history: plan `startKg` (kg exercises), else bodyweight/blank.
+ * - 'deload' — stalled (see isStalled): kg exercises get last weight × 0.9 rounded down to
+ *   2.5 kg (always strictly lower) at the same reps; bodyweight/seconds get ~20% fewer
+ *   reps/seconds (at least 1) at the same load.
  * - 'increase' — the last top set reached the target reps (any count for 'max') at
  *   RPE ≤ 7: kg exercises get last weight + `stepKg`; bodyweight/seconds exercises keep
  *   the load and get more reps/seconds.
  * - 'hold' — otherwise (including a missing RPE): repeat the last weight.
+ * `recovery` then removes any increase ('hold'), and for 'light' lowers kg loads × 0.9
+ * rounded down to 2.5 kg ('light'). A deload is never cut a second time: it wins, and its
+ * reason says so.
  */
-export function nextTarget(planExercise: PlanExercise | undefined, summary: ExerciseSummary): NextTarget {
+export function nextTarget(
+  planExercise: PlanExercise | undefined,
+  summary: ExerciseSummary,
+  { recovery }: TargetOptions = {},
+): NextTarget {
   const unit = planExercise?.unit ?? summary.unit
   const sets = planExercise?.sets
   const targetReps = typeof planExercise?.reps === 'number' ? planExercise.reps : undefined
-  const last = summary.last?.topSet
+  const training = summary.history.filter((d) => d.topSet && !d.lightened)
+  const last = training[0]?.topSet
 
+  let target: NextTarget
   if (!last) {
-    return {
+    target = {
       hint: 'first',
       unit,
       sets,
       weightKg: unit === 'kg' ? planExercise?.startKg : 0,
       reps: targetReps,
     }
-  }
-
-  const reached = targetReps == null || last.reps >= targetReps
-  const easy = last.rpe != null && last.rpe <= EASY_RPE
-  if (!reached || !easy) {
-    return { hint: 'hold', unit, sets, weightKg: last.weightKg, reps: targetReps ?? last.reps, basedOn: last }
-  }
-
-  if (unit === 'kg') {
-    const step = planExercise?.stepKg ?? DEFAULT_STEP_KG
+  } else if (isStalled(training, unit, targetReps)) {
+    const note = recovery === 'light' ? ', toparlanma için ayrıca azaltılmadı' : ''
+    if (unit === 'kg') {
+      let weightKg = plateFloor(last.weightKg * DELOAD_LOAD_SHARE)
+      if (weightKg >= last.weightKg) weightKg = Math.max(last.weightKg - PLATE_STEP, 0)
+      return {
+        hint: 'deload',
+        unit,
+        sets,
+        weightKg,
+        reps: targetReps ?? last.reps,
+        basedOn: last,
+        reason: `${STALL_DAYS} antrenmandır zor geçti, bu sefer %10 hafif${note}`,
+      }
+    }
     return {
-      hint: 'increase',
+      hint: 'deload',
       unit,
       sets,
-      weightKg: last.weightKg + step,
-      reps: targetReps ?? last.reps,
-      increaseBy: step,
+      weightKg: last.weightKg,
+      reps: Math.max(Math.round(last.reps * DELOAD_REPS_SHARE), 1),
       basedOn: last,
+      reason: `${STALL_DAYS} antrenmandır zor geçti, bu sefer %20 ${unit === 'seconds' ? 'kısa' : 'az tekrar'}${note}`,
+    }
+  } else {
+    const reached = targetReps == null || last.reps >= targetReps
+    const easy = last.rpe != null && last.rpe <= EASY_RPE
+    if (!reached || !easy) {
+      target = { hint: 'hold', unit, sets, weightKg: last.weightKg, reps: targetReps ?? last.reps, basedOn: last }
+    } else if (unit === 'kg') {
+      const step = planExercise?.stepKg ?? DEFAULT_STEP_KG
+      target = {
+        hint: 'increase',
+        unit,
+        sets,
+        weightKg: last.weightKg + step,
+        reps: targetReps ?? last.reps,
+        increaseBy: step,
+        basedOn: last,
+      }
+    } else {
+      const step = unit === 'seconds' ? SECONDS_STEP : BODYWEIGHT_STEP_REPS
+      target = {
+        hint: 'increase',
+        unit,
+        sets,
+        weightKg: last.weightKg,
+        reps: last.reps + step,
+        increaseBy: step,
+        basedOn: last,
+      }
     }
   }
-  const step = unit === 'seconds' ? SECONDS_STEP : BODYWEIGHT_STEP_REPS
-  return {
-    hint: 'increase',
-    unit,
-    sets,
-    weightKg: last.weightKg,
-    reps: last.reps + step,
-    increaseBy: step,
-    basedOn: last,
-  }
+
+  if (!recovery) return target
+  // No increases today: an increase becomes a repeat of the last load and reps.
+  const held: NextTarget =
+    target.hint === 'increase'
+      ? {
+          ...target,
+          hint: 'hold',
+          weightKg: last!.weightKg,
+          reps: targetReps ?? last!.reps,
+          increaseBy: undefined,
+          reason: HOLD_REASON,
+        }
+      : target
+  return (recovery === 'light' && lightened(held)) || held
 }
 
 /** The entries a session owns for one exercise (aliases resolved); never ad-hoc entries. */

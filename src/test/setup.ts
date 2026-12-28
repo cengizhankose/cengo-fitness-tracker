@@ -81,6 +81,7 @@ beforeEach(async () => {
     strengthLog: [],
     runLog: [],
     activeSession: undefined,
+    finishedSessions: undefined,
   })
 })
 

@@ -9,6 +9,8 @@ import type {
   StrengthLogEntry,
   StrengthSet,
   ActiveSession,
+  FinishedSession,
+  SessionRecovery,
   RunLogEntry,
   IsoDate,
 } from '@/types/userData'
@@ -29,6 +31,7 @@ export const PERSISTED_KEYS = [
   'strengthLog',
   'runLog',
   'activeSession',
+  'finishedSessions',
   '_schemaVersion',
 ] as const
 
@@ -110,6 +113,8 @@ export interface AppState {
   strengthLog: StrengthLogEntry[]
   runLog: RunLogEntry[]
   activeSession?: ActiveSession
+  /** Start/finish times and plan session of every finished session that logged a set, by session id. */
+  finishedSessions?: Record<string, FinishedSession>
   _schemaVersion: number
 
   // actions
@@ -128,8 +133,18 @@ export interface AppState {
   removeStrengthEntry: (id: string) => void
   addRunEntry: (e: Omit<RunLogEntry, 'id' | 'createdAt'>) => string
   removeRunEntry: (id: string) => void
-  /** `planSessionId` is a plan SessionId or 'free'. Returns the new session id. */
-  startSession: (date: IsoDate, planSessionId: string, exerciseNames: string[]) => string
+  /**
+   * `planSessionId` is a plan SessionId or 'free'. `recovery` is the readiness adjustment
+   * decided now and kept for the whole session. Returns the new session id.
+   */
+  startSession: (
+    date: IsoDate,
+    planSessionId: string,
+    exerciseNames: string[],
+    recovery?: SessionRecovery,
+  ) => string
+  /** Switches the running session back to normal targets. Sets already logged are not touched. */
+  clearSessionRecovery: () => void
   setSessionIndex: (index: number) => void
   /** Appends an exercise to the running session unless it is already listed. No-op without one. */
   addSessionExercise: (name: string) => void
@@ -146,7 +161,10 @@ export interface AppState {
   adjustRest: (seconds: number) => void
   /** Ends the rest countdown early. */
   skipRest: () => void
-  /** Ends the session. Returns whether it counted as a completed workout. */
+  /**
+   * Ends the session. Returns whether it counted as a completed workout. A session that
+   * logged any set leaves a FinishedSession record (its summary survives a reload).
+   */
   finishSession: () => boolean
   discardSession: () => void
   resetAll: () => void
@@ -163,6 +181,7 @@ export function pickPersisted(s: AppState): PersistedState {
     strengthLog: s.strengthLog,
     runLog: s.runLog,
     activeSession: s.activeSession,
+    finishedSessions: s.finishedSessions,
     _schemaVersion: s._schemaVersion,
   }
 }
@@ -330,7 +349,7 @@ export const useStore = create<AppState>()(
 
       // ---- Workout session ----
 
-      startSession: (date, planSessionId, exerciseNames) => {
+      startSession: (date, planSessionId, exerciseNames, recovery) => {
         const id = newId()
         set(() => ({
           activeSession: {
@@ -340,10 +359,20 @@ export const useStore = create<AppState>()(
             exerciseNames: [...exerciseNames],
             currentIndex: 0,
             startedAt: nowISO(),
+            ...(recovery && { recovery }),
           },
         }))
         return id
       },
+
+      clearSessionRecovery: () =>
+        set((s) => {
+          const cur = s.activeSession
+          if (!cur?.recovery) return {}
+          const next = { ...cur }
+          delete next.recovery
+          return { activeSession: next }
+        }),
 
       setSessionIndex: (index) =>
         set((s) => {
@@ -408,12 +437,23 @@ export const useStore = create<AppState>()(
       finishSession: () => {
         const current = get().activeSession
         if (!current) return false
-        const completed = get().strengthLog.some(
-          (e) => e.sessionId === current.id && e.sets.some((x) => setKind(x) === 'working'),
-        )
+        const entries = get().strengthLog.filter((e) => e.sessionId === current.id)
+        const completed = entries.some((e) => e.sets.some((x) => setKind(x) === 'working'))
         set((s) => ({
           activeSession: undefined,
           checklist: completed ? tickWorkout(s.checklist, current.date) : s.checklist,
+          ...(entries.length > 0 && {
+            finishedSessions: {
+              ...s.finishedSessions,
+              [current.id]: {
+                id: current.id,
+                date: current.date,
+                planSessionId: current.planSessionId,
+                startedAt: current.startedAt,
+                finishedAt: nowISO(),
+              },
+            },
+          }),
         }))
         return completed
       },
@@ -425,6 +465,10 @@ export const useStore = create<AppState>()(
        * Idempotent per (sessionId, exerciseName): replaces that entry's sets, or creates
        * the entry. An empty `sets` removes it. Entries without a sessionId (ad-hoc ones)
        * are never matched, so they can't be overwritten from a session.
+       *
+       * A write while the running session is lightened marks the entry `lightened`. Once the
+       * session is back to normal, a write that adds a set to such an entry marks it
+       * `lightened: false` (it now holds normal work); a correction or removal keeps the mark.
        *
        * Deliberately does NOT touch the checklist — completion is finishSession's job alone,
        * so a workout you started but walked away from never reads as done.
@@ -445,12 +489,23 @@ export const useStore = create<AppState>()(
         const id = existing?.id ?? newId()
 
         set((s) => {
-          const split =
-            s.activeSession?.id === sessionId && s.activeSession.splitExercises?.includes(exerciseName) === true
+          const running = s.activeSession?.id === sessionId ? s.activeSession : undefined
+          const split = running?.splitExercises?.includes(exerciseName) === true
+          let lightened: boolean | undefined
+          if (running?.recovery?.level === 'light') lightened = true
+          else if (existing?.lightened === true && stamped.length > existing.sets.length) lightened = false
           return {
             strengthLog: existing
               ? s.strengthLog.map((e) =>
-                  e.id === id ? { ...e, sets: stamped, progressionNote, updatedAt: nowISO() } : e,
+                  e.id === id
+                    ? {
+                        ...e,
+                        sets: stamped,
+                        progressionNote,
+                        ...(lightened !== undefined && { lightened }),
+                        updatedAt: nowISO(),
+                      }
+                    : e,
                 )
               : [
                   {
@@ -461,6 +516,7 @@ export const useStore = create<AppState>()(
                     sessionId,
                     progressionNote,
                     ...(split && { splitFromSuperset: true }),
+                    ...(lightened && { lightened: true }),
                     createdAt: nowISO(),
                     updatedAt: nowISO(),
                   },
@@ -478,6 +534,7 @@ export const useStore = create<AppState>()(
           strengthLog: [],
           runLog: [],
           activeSession: undefined,
+          finishedSessions: undefined,
         })),
     }),
     {

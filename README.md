@@ -25,7 +25,12 @@ which beeps at zero and closes itself.
 - Local-first: a zustand store persisted to `localStorage` (schema v3); progress photos in IndexedDB.
 - Optional sync to a self-hosted Convex backend, enabled only when `VITE_CONVEX_URL` and
   `VITE_SYNC_SECRET` are set (e.g. in `.env.local`); without them the app is fully local.
-- Garmin activities are pulled read-only from that backend and shown with their coach comment.
+- Garmin activities, Garmin daily wellness and the kaloli-bot food log (`nutritionDaily`, pushed
+  by `kalori_sync.py`) are pulled read-only from that backend at startup and again when the app
+  returns to the foreground or comes online (at most once a minute).
+- Progression: a stalled exercise gets a deload (`lib/exerciseStats`), poor Garmin recovery
+  holds or lightens today's session (`lib/readiness`), records are derived per set
+  (`lib/records`), and a finished session ends on `/session/summary/:id`.
 - Backup/restore: JSON export and import (with validation and merge) in Ayarlar.
 
 ## Stack

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, History } from 'lucide-react'
+import { Check, History, Trophy } from 'lucide-react'
 import { Badge, Button, CheckRow, ConfirmDialog, ListRow } from '@/components/ui'
 import { cx } from '@/components/ui/cx'
 import { SetFields } from '@/components/strength/SetFields'
@@ -11,10 +11,11 @@ import type { ExerciseSummary, NextTarget } from '@/lib/exerciseStats'
 import { formatNumber, formatSetsReps, kg } from '@/lib/format'
 import { scrollBehavior } from '@/lib/motion'
 import { findPlanExercise } from '@/lib/plan'
+import type { SetRecord } from '@/lib/records'
 import type { ExerciseUnit, PlanExercise } from '@/types/plan'
-import type { StrengthSet } from '@/types/userData'
+import type { RecoveryLevel, StrengthSet } from '@/types/userData'
 import { SetEditSheet } from './SetEditSheet'
-import { formatLoggedSet } from './sessionModel'
+import { formatLoggedSet, recordBadgeText } from './sessionModel'
 import type { SessionExerciseRef } from './sessionModel'
 
 export interface ExerciseItemProps {
@@ -34,6 +35,10 @@ export interface ExerciseItemProps {
    * "Seansı bitir" takes over. Default true.
    */
   logIsPrimary?: boolean
+  /** The running session's recovery adjustment; absent = normal targets. */
+  recovery?: RecoveryLevel
+  /** Records each logged set broke, aligned with `sets` (derived, see lib/records). */
+  records?: readonly (readonly SetRecord[] | undefined)[]
 }
 
 /** "Hedef 1 × 5 · 80 kg" for an exercise of the plan session. */
@@ -60,7 +65,10 @@ function hintText(planExercise: PlanExercise, target: NextTarget): string | unde
       return `Geçen sefer kolaydı, +${by} ${unit} dene`
     }
     case 'hold':
-      return 'Geçen seferki yük'
+      return target.reason ?? 'Geçen seferki yük'
+    case 'deload':
+    case 'light':
+      return target.reason
   }
 }
 
@@ -93,11 +101,13 @@ export function ExerciseItem({
   onLog,
   onReplaceSets,
   logIsPrimary = true,
+  recovery,
+  records = [],
 }: ExerciseItemProps) {
   const { name, planExercise } = exercise
   const unit = planExercise?.unit ?? summary.unit
   const stepKg = (planExercise ?? findPlanExercise(name))?.stepKg
-  const target = useMemo(() => nextTarget(planExercise, summary), [planExercise, summary])
+  const target = useMemo(() => nextTarget(planExercise, summary, { recovery }), [planExercise, summary, recovery])
   const workingDone = sets.filter((s) => setKind(s) === 'working').length
   const done = planExercise !== undefined && workingDone >= planExercise.sets
   const ref = useRef<HTMLDivElement>(null)
@@ -136,8 +146,8 @@ export function ExerciseItem({
       </button>
       {expanded && (
         <ExercisePanel
-          // A fresh panel per logged-set count re-seeds the prefill from the new last set.
-          key={sets.length}
+          // A fresh panel per logged-set count (and recovery switch) re-seeds the prefill.
+          key={`${sets.length}:${recovery ?? 'normal'}`}
           id={panelId}
           exercise={exercise}
           unit={unit}
@@ -148,6 +158,7 @@ export function ExerciseItem({
           onLog={onLog}
           onReplaceSets={onReplaceSets}
           logIsPrimary={logIsPrimary}
+          records={records}
         />
       )}
     </div>
@@ -165,6 +176,7 @@ interface ExercisePanelProps {
   onLog: (set: StrengthSet) => void
   onReplaceSets: (sets: StrengthSet[]) => void
   logIsPrimary: boolean
+  records: readonly (readonly SetRecord[] | undefined)[]
 }
 
 function ExercisePanel({
@@ -178,6 +190,7 @@ function ExercisePanel({
   onLog,
   onReplaceSets,
   logIsPrimary,
+  records,
 }: ExercisePanelProps) {
   const { name, planExercise } = exercise
   const lastTop = summary.last?.topSet
@@ -216,16 +229,27 @@ function ExercisePanel({
 
       {sets.length > 0 && (
         <ul aria-label="Bu seansın setleri" className="-mx-4 divide-y divide-border border-y border-border">
-          {sets.map((s, i) => (
-            <li key={s.id ?? i}>
-              <ListRow
-                leading={<span className="num w-5 text-text-muted">{i + 1}</span>}
-                title={formatLoggedSet(s, unit)}
-                trailing={setKind(s) === 'warmup' ? <Badge>Isınma</Badge> : undefined}
-                onClick={() => setEditing(i)}
-              />
-            </li>
-          ))}
+          {sets.map((s, i) => {
+            const record = recordBadgeText(records[i], unit)
+            return (
+              <li key={s.id ?? i}>
+                <ListRow
+                  leading={<span className="num w-5 text-text-muted">{i + 1}</span>}
+                  title={formatLoggedSet(s, unit)}
+                  trailing={
+                    setKind(s) === 'warmup' ? (
+                      <Badge>Isınma</Badge>
+                    ) : record ? (
+                      <Badge tone="success" icon={Trophy}>
+                        {record}
+                      </Badge>
+                    ) : undefined
+                  }
+                  onClick={() => setEditing(i)}
+                />
+              </li>
+            )
+          })}
         </ul>
       )}
 
