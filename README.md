@@ -103,14 +103,7 @@ Its shape is typed in [`src/types/plan.ts`](src/types/plan.ts). `src/lib/plan.te
 
 ## How the data flows
 
-```mermaid
-flowchart LR
-    U([You]) -->|sets, weight, checks| A[Cengo Cut<br/>on the phone]
-    A <-->|optional sync| C[(Self-hosted<br/>Convex)]
-    G[Garmin Connect] -->|bridge script| C
-    K[kaloli-bot] -->|bridge script| C
-    C -->|activities, sleep, meals<br/>read-only| A
-```
+<img src="docs/assets/data-flow.webp" alt="You log sets, weight and checks in the app on your phone. The app optionally syncs them with a self-hosted Convex backend. Scripts add Garmin and kaloli-bot data to Convex, and the app reads it." width="100%">
 
 - **The phone comes first.** The app reads and writes locally; sync catches up when there is a connection.
 - **Photos never leave the device** through sync. A backup file you export does include them.
